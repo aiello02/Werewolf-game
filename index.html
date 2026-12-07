@@ -48,7 +48,7 @@ header h1{font-size:clamp(32px,6vw,46px)}
 #moon,#sun{transition:transform 1.4s cubic-bezier(.6,0,.3,1)}
 </style>
 <div class="wrap">
-  <header><h1>Werewolf</h1><span class="pill" id="pill">Setup</span></header>
+  <header><h1>Werewolf</h1><div class="row" style="gap:8px;justify-content:flex-end"><button id="howBtn" style="font-size:14px;min-height:40px;padding:6px 14px">How to play</button><span class="pill" id="pill">Setup</span></div></header>
   <div class="sky">
     <svg id="sky" viewBox="0 0 800 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs>
@@ -200,6 +200,24 @@ input[type=range]{padding:0;accent-color:var(--acc)}
   </section>
   <details class="card"><summary style="cursor:pointer;font-weight:600">Moderator's log</summary><ol class="log" id="log"></ol></details>
   <div class="tools" style="margin:0 0 40px"><button id="restart">Restart with same players</button><button id="toSetup">Back to setup</button></div>
+</main>
+
+<style>
+.hs{border-top:1px solid var(--line);padding:16px 0}.hs:first-of-type{border-top:0}
+.hs .hd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hs h3{font-size:26px}.hs p,.hs li{font-size:17px}.hs ul{padding-left:20px;margin:8px 0}
+.rg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;margin-top:10px}
+.rc{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:start}
+.rc svg{width:64px;height:64px}.rc b{font-family:"IM Fell English SC",serif;font-weight:400;font-size:24px;display:block;line-height:1.1}
+.rc .ct{font-size:13px;color:var(--gold);font-weight:700}.rc p{margin:4px 0 0;font-size:15px}
+.modnote{border:2px dashed var(--line);border-radius:14px;padding:4px 16px 8px;margin-top:8px}
+</style>
+<main class="wrap" id="vHow" hidden>
+  <section class="card">
+    <div class="row" style="justify-content:space-between"><button id="howBack">&larr; Back</button><div class="row" style="gap:6px"><button class="pri" id="howAll">Read it all aloud</button><button id="howStop">Stop</button></div></div>
+    <div id="howBody" style="margin-top:8px"></div>
+  </section>
+  <div style="height:30px"></div>
 </main>
 
 <main class="wrap" id="vEnd" hidden>
@@ -472,6 +490,46 @@ $('browse').addEventListener('toggle',()=>{if($('browse').open)renderBrowse()});
 $('brOut').onclick=e=>{const b=e.target.closest('[data-say]');if(b)speak(brLines[+b.dataset.say])};
 $('brNav').onclick=e=>{const a=e.target.closest('[data-jump]');if(!a)return;e.preventDefault();const t=$('br-'+a.dataset.jump);if(t)t.scrollIntoView({behavior:'smooth',block:'start'})};
 $('brUse').onclick=e=>{S.themeKey=$('brSel').value;$('themeSel').value=S.themeKey;save();xmasSel();e.target.textContent='Chosen for the next game';setTimeout(()=>e.target.textContent='Use this story',2000)};
+/* ---------- how to play ---------- */
+let howTexts=[];
+function howCounts(){const inGame=S.players.length&&S.view!=='setup'&&S.prevView!=='setup';
+  if(inGame){const c={wolf:0,seer:0,doctor:0,villager:0};S.players.forEach(p=>c[p.role]++);return{c,n:S.players.length}}
+  const c=S.counts;return{c:{wolf:c.wolf,seer:c.seer,doctor:c.doctor,villager:S.n-c.wolf-c.seer-c.doctor},n:S.n}}
+function renderHow(){
+  const {c,n}=howCounts(),pl=(k,one,many)=>k===1?one:many;
+  const timer=S.timerLen?`${S.timerLen/60} minutes`:'as long as you need';
+  const wolfLine=`There ${pl(c.wolf,'is 1 Werewolf','are '+c.wolf+' Werewolves')}`;
+  const secs=[
+   ['goal','The goal',`Welcome to Werewolf! There are ${n} of you playing. ${wolfLine} hidden among you, pretending to be ordinary villagers. Everyone else is on the village team. The village wins by finding and voting out every werewolf. The werewolves win when there are as many werewolves left as villagers.`],
+   ['role','Getting your secret role',`Everyone scans the QR code with their phone. Type your name if you like, or leave it blank to get a player number. Then make sure nobody is looking, and tap to see your role. Keep it secret. Don't show your phone, and don't say your role out loud.`],
+   ['roles','The roles',null],
+   ['night','The night',`When I say night falls, everyone closes their eyes and gently drums on their knees, so nobody can hear anyone moving. First I wake the Werewolves. They open their eyes, see who the other werewolves are, and silently point at one person to attack. ${c.doctor?'Next I wake the Doctor, who points at one person to protect tonight. They can even pick themselves. ':''}${c.seer?'Then I wake the Seer, who points at one person. I show a thumbs up if that person is a werewolf, and a thumbs down if they are not. ':''}Even if a special role has been eliminated, I still call them, so nobody can work out who they were.`],
+   ['day','The day',`In the morning, everyone opens their eyes and I tell you what happened: who was killed, or that someone was saved. If you are eliminated, you are out of the game. Stay silent, and don't reveal your role. On the first day, everyone introduces themselves. You don't have to tell the truth! Then you discuss who might be a werewolf. You have ${timer}.`],
+   ['vote','Accusing and voting',`To accuse someone, another player has to back the accusation. The accused person then gets 30 seconds to defend themselves. Then everyone votes. If more than half the players vote against them, they are eliminated, and they leave without revealing their role. If no one gets a majority before time runs out, no one is eliminated, and night falls again.`],
+   ['win','How to win',`The game keeps going, night and day, until one team wins. The village wins as soon as the last werewolf is voted out. The werewolves win as soon as there are as many werewolves as villagers left. At the end, I reveal everyone's role.`],
+   ['tips','Tips for players',`Werewolves: act like a villager, and don't defend each other too obviously. ${c.seer?'Seer: what you learn is powerful, but if you reveal yourself too early, the werewolves will come for you. ':''}${c.doctor?'Doctor: think about who the werewolves will want to get rid of next. ':''}Villagers: watch who accuses whom, who stays quiet, and who changes their story. Talking is how the village wins.`]];
+  howTexts=[];
+  const roleCard=(k,count)=>`<div class="rc"><svg viewBox="0 0 132 132" aria-hidden="true">${EMB[k]}</svg><div><b>${ROLES[k].name}</b><span class="ct">${count} in this game · Team ${ROLES[k].team}</span><p>${ROLES[k].blurb}</p></div></div>`;
+  const rolesSay=`Here are the roles. ${wolfLine}. ${ROLES.wolf.blurb} ${c.seer?'There is 1 Seer. '+ROLES.seer.blurb+' ':''}${c.doctor?'There is 1 Doctor. '+ROLES.doctor.blurb+' ':''}And there ${pl(c.villager,'is 1 Villager','are '+c.villager+' Villagers')}. ${ROLES.villager.blurb}`;
+  $('howBody').innerHTML=`<p class="mute" style="margin:0 0 6px">Read each part out to the group, or tap Play to have the storyteller explain it. ${S.view==='how'&&S.prevView==='setup'?'Numbers below follow your current setup.':''}</p>`+
+   secs.map(([id,title,text])=>{const txt=id==='roles'?rolesSay:text;howTexts.push(txt);const i=howTexts.length-1;
+     return `<section class="hs"><div class="hd"><h3>${title}</h3><button class="say" data-how="${i}">Play</button></div>`+
+      (id==='roles'?`<div class="rg">${roleCard('wolf',c.wolf)}${c.seer?roleCard('seer',c.seer):''}${c.doctor?roleCard('doctor',c.doctor):''}${roleCard('villager',c.villager)}</div>`:`<p>${esc(txt)}</p>`)+`</section>`}).join('')+
+   `<section class="hs"><h3>Just for you, the moderator</h3><div class="modnote"><ul>
+     <li>You don't play or vote. You hold this screen, read the story and run the night.</li>
+     <li>Keep the screen away from the players, especially during the night and when "Show roles" is on.</li>
+     <li>The game tells you exactly what to say at each step. Text in quotes is for reading out loud.</li>
+     <li>At night, tap the player each role points at. For the Seer, the screen tells you whether to show thumbs up or thumbs down, so show it silently.</li>
+     <li>Call the Doctor and Seer every night even after they are eliminated, and pause for a few seconds so nobody can tell.</li>
+     <li>By day, use the timer, then tap who was voted out, or "No one eliminated".</li>
+     <li>The storyteller voice can read for you. Use Pause, Stop or "Storyteller: off" any time you want to use your own voice.</li>
+     <li>If phones can't join, use the backup buttons on the QR screen.</li></ul></div></section>`;
+}
+$('howBody').onclick=e=>{const b=e.target.closest('[data-how]');if(b)speak(howTexts[+b.dataset.how])};
+$('howAll').onclick=()=>{speak(howTexts[0]);howTexts.slice(1).forEach(t=>speak(t,true))};
+$('howStop').onclick=()=>vStop();
+$('howBtn').onclick=()=>{if(S.view!=='how'){S.prevView=S.view;S.view='how';render()}};
+$('howBack').onclick=()=>{vStop();S.view=S.prevView||'setup';render()};
 /* ---------- deal ---------- */
 function deal(){
   save();
@@ -768,8 +826,10 @@ $('endSetup').onclick=()=>{S.view='setup';render()};
 $('deal').onclick=deal;
 
 function render(){
-  const v=S.view;['Setup','Deal','Game','End','Player'].forEach(k=>$('v'+k).hidden=v!==k.toLowerCase());
+  const v=S.view;['Setup','Deal','Game','End','Player','How'].forEach(k=>$('v'+k).hidden=v!==k.toLowerCase());
   const ph=v==='game'?S.phase:v==='end'?(S.winner==='village'?'day':'night'):'night';document.body.dataset.phase=ph;
+  $('howBtn').hidden=v==='player'||v==='how';
+  if(v==='how'){$('pill').textContent='How to play';$('phaseTitle').textContent='How to play';$('storyTitle').textContent='Read this out before the first night';renderHow();window.scrollTo({top:0,behavior:'smooth'});return}
   if(v==='player'){$('pill').textContent='Your secret role';if(location.hash.startsWith('#j-'))renderJoin(location.hash.slice(3));else renderPlayer(dec(location.hash.slice(2)));return}
   if(v==='setup'){xmasSel();$('pill').textContent='Setup';$('phaseTitle').textContent=S.themeKey==='sg'?'A Singapore Christmas':S.themeKey==='xmas'?'A Christmas tale':'A new tale';$('storyTitle').textContent='Gather between 3 and 20 players';renderSetup()}
   if(v==='deal'){$('pill').textContent='Dealing roles';$('phaseTitle').textContent=S.th.title;$('storyTitle').textContent='Set in '+S.place;renderDeal()}
