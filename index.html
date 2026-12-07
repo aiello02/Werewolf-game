@@ -42,6 +42,9 @@ header h1{font-size:clamp(32px,6vw,46px)}
 .sky .lbl h2{font-size:clamp(34px,7vw,54px)}
 .sky .lbl p{margin:4px 0 0;font-family:"IM Fell English",serif;font-style:italic;font-size:17px}
 #sky stop,#sky path,#sky rect{transition:all 1s ease}
+#snow,.cap,#lights{display:none}body[data-xmas="1"] #snow,body[data-xmas="1"] .cap,body[data-xmas="2"] #lights{display:inline}
+#lights circle{animation:tw 1.6s ease-in-out infinite alternate}@keyframes tw{from{opacity:.35}to{opacity:1}}
+#snow circle{animation:fall linear infinite}@keyframes fall{from{transform:translateY(-30px)}to{transform:translateY(300px)}}
 #moon,#sun{transition:transform 1.4s cubic-bezier(.6,0,.3,1)}
 </style>
 <div class="wrap">
@@ -63,6 +66,8 @@ header h1{font-size:clamp(32px,6vw,46px)}
       <g style="fill:var(--hill2)"><use href="#tree" x="80" y="140"/><use href="#tree" x="710" y="104" transform="scale(1)"/><use href="#tree" x="755" y="120"/></g>
       <g id="village" style="fill:var(--hill)"></g>
       <path d="M0 236 Q200 214 420 232 T800 224 V280 H0Z" style="fill:var(--hill)"/>
+      <path class="cap" d="M0 236 Q200 214 420 232 T800 224 V230 Q420 238 200 220 T0 242Z" fill="#f4f8ff" opacity=".85"/>
+      <g id="snow" fill="#fff"></g><g id="lights"></g>
     </svg>
     <div class="lbl"><h2 id="phaseTitle">A new tale</h2><p id="storyTitle">Gather between 3 and 20 players</p></div>
   </div>
@@ -100,8 +105,27 @@ input[type=range]{padding:0;accent-color:var(--acc)}
     <label style="display:block;margin-top:12px"><span class="small mute">What players see after scanning</span><select id="qrMode"><option value="card">Their own role card page (share this page by public link first)</option><option value="text">Plain text of their role (works without sharing)</option></select></label>
     <label style="display:block;margin-top:12px"><span class="small mute">Web address the QR code opens</span><input id="linkUrl" type="url" inputmode="url" placeholder=""></label>
     <p class="small mute" id="linkNote" style="margin:4px 0 0"></p>
-    <label class="row small" style="margin-top:12px"><input type="checkbox" id="voice" style="width:auto;min-height:0"> Read the story aloud through this device's speaker</label>
+    <label class="row small" style="margin-top:14px"><input type="checkbox" id="voice" style="width:auto;min-height:0"> Storyteller reads the story and the night calls aloud</label>
+    <div class="row" style="margin-top:8px">
+      <label style="flex:2 1 240px"><span class="small mute">Storyteller voice</span><select id="voiceSel"><option value="">Best voice on this device</option></select></label>
+      <label style="flex:1 1 140px"><span class="small mute">Pace</span><select id="rateSel"><option value="0.8">Slow and spooky</option><option value="0.9" selected>Storyteller</option><option value="1">Brisk</option></select></label>
+      <button id="testVoice" style="align-self:flex-end">Test voice</button>
+    </div>
+    <p class="small mute" style="margin:6px 0 0">Voices come from this device. The most natural ones: Microsoft Edge (try the "Natural" voices, including Singapore English ones like Luna or Wayne), Chrome's Google voices, or on iPhone an "Enhanced" voice downloaded in Settings, Accessibility, Spoken Content, Voices.</p>
   </section>
+  <section class="card">
+    <details id="browse"><summary style="cursor:pointer;font-family:'IM Fell English SC',serif;font-size:28px;list-style-position:outside">Browse all the stories</summary>
+      <p class="small mute">Skim every setting before you play. Tap Play to hear a line in the storyteller voice. In the game, lines come in a random order, with real player names.</p>
+      <div class="row"><label style="flex:2 1 240px"><span class="small mute">Setting</span><select id="brSel"></select></label><button id="brUse" style="align-self:flex-end">Use this story</button></div>
+      <nav class="row" id="brNav" style="gap:6px;margin:12px 0 0"></nav>
+      <div id="brOut"></div>
+    </details>
+  </section>
+  <style>
+  .ln{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--line);padding:12px 0}.ln p{margin:0;flex:1;font-size:18px}
+  #brOut h4{font-family:"IM Fell English SC",serif;font-weight:400;font-size:22px;margin:22px 0 4px}
+  #brNav a{font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:6px 12px;text-decoration:none}
+  </style>
   <div class="row" style="margin:8px 0 40px"><button class="pri" id="deal" style="flex:1">Deal roles by QR code</button></div>
 </main>
 
@@ -164,7 +188,8 @@ input[type=range]{padding:0;accent-color:var(--acc)}
 
 <main class="wrap" id="vGame" hidden>
   <section class="card">
-    <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute" id="narrLbl">The story</span><button class="say" id="sayBtn">Read aloud</button></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute" id="narrLbl">The story</span>
+      <div class="row" style="gap:6px"><button class="say" id="sayBtn">Read aloud</button><button class="say" id="pauseBtn" disabled>Pause</button><button class="say" id="stopBtn" disabled>Stop</button><button class="say" id="voiceTog" aria-pressed="false">Storyteller: off</button></div></div>
     <p class="story" id="narr"></p>
   </section>
   <section class="card" id="action"></section>
@@ -204,6 +229,9 @@ const ROLES={
 
 const MOONS=['a blood-red moon','a thin silver moon','a swollen yellow moon','a moon half-drowned in cloud','a full white moon'];
 const WEATHER=['a cold wind off the hills','a soft, endless rain','a thick, crawling fog','a crackling frost','a warm and uneasy stillness'];
+const QUIPS=['Yes, you at the back too.','No peeking. We can see you peeking.','Drumming is allowed. A full drum solo is not.','Snoring is optional but encouraged.','If you are a werewolf, try to act surprised later.','Phones down. The werewolves are not on TikTok.'];
+const SGW=['a sudden thunderstorm','heavy monsoon rain','a sticky thirty-degree night','a rare cool December breeze'];
+const XW=['a howling blizzard','soft, silent snowfall','a glittering frost','the shimmer of the northern lights'];
 const THEMES={
  village:{title:'The Hollowmere Curse',places:['Hollowmere','Bramblewick','Old Fennick','Ravensford'],
   open:['In the village of {place} the harvest was good and the ale was better, until the sheep began to vanish. Then the shepherd. Tonight, under {moon}, the elders bolt their doors and wonder which neighbour hides fur beneath their Sunday clothes.','Nobody in {place} talks about the winter of the wolves. But the claw marks on the chapel door are fresh, and {weather} carries a howl that sounds almost human.'],
@@ -249,16 +277,84 @@ const THEMES={
   exile:['The troupe votes. <em>{name}</em> is left at the crossroads as the wagons roll away.','<em>{name}</em> is locked in the old menagerie cage and the circus moves on without them.'],
   none:['The troupe argues around the campfire until it burns out. No one is sent away.','Everyone points at everyone. The ringmaster calls lights out.'],
   vwin:['{place} rolls into the next town with lanterns bright and one fewer monster in the ring.'],
-  wwin:['The next town finds only empty tents, a silent carousel, and paw prints in the sawdust.']}
+  wwin:['The next town finds only empty tents, a silent carousel, and paw prints in the sawdust.']},
+ workshop:{xmas:true,title:"Wolves at the Workshop",
+  places:["the North Pole Workshop", "Tinselholm", "Candlewick Village"],
+  weather:XW,
+  open:["It's three days before Christmas at {place}, and morale is low. The toy line is behind, the reindeer are on strike, and Gary the elf swears something ate his sandwich, his lunchbox and half his desk. Santa has called an emergency meeting under {moon}. He's wearing his serious hat. Some of you are werewolves. Please stop eating the staff.", "Every year {place} gets one complaint to HR about 'excessive howling'. This year there are fourteen. Also, two elves are missing and Rudolph won't come out of the stable. Time to find out who's been naughty."],
+  night:["The elves clock off, the conveyor belts stop and {weather} rolls in. Everyone goes to bed hoping their bunkmate is just a loud snorer.", "Lights out at the workshop. Somewhere a music box plays Jingle Bells, slightly too slowly. Not creepy at all.", "Mrs Claus locks the cookie jar, then, after a moment's thought, locks her bedroom door as well."],
+  death:["Bad news. <em>{name}</em> was found under the tree this morning, gift-wrapped, with a bow on top. Whoever did this has excellent wrapping skills and no morals.", "<em>{name}</em> didn't turn up for the morning shift. Their workbench is covered in fur and glitter. To be fair, it was always covered in glitter.", "The reindeer found <em>{name}</em> first. Prancer has asked for some time off. We'll all miss <em>{name}</em>, especially whoever owed them money."],
+  saved:["Something tried to break into a bunk last night, gave up, and ate a whole tray of mince pies instead. Everyone survived. The mince pies did not.", "A howl, a crash, a very rude word in Elvish, then silence. By breakfast everyone is still here, and the Doctor is looking very smug."],
+  exile:["The elves have voted. <em>{name}</em> is escorted out of {place} with a packed lunch and a strongly worded letter from Santa. No present this year.", "<em>{name}</em> is officially moved to the naughty list and loaded onto the back of the next sleigh out. Santa promises to drop them somewhere warm."],
+  none:["Forty minutes of shouting, three accusations, one elf crying in the corner and absolutely no decision. A classic workshop meeting.", "Nobody could agree, so they voted on whether to vote. That failed too. Lights out."],
+  vwin:["The last werewolf has been sent packing. The toys are wrapped, the reindeer are back from strike and Christmas is saved. Gary still wants to know who ate his desk."],
+  wwin:["Christmas morning arrives, and so do the werewolves, full and happy. The children of the world get socks this year. Again."]},
+ market:{xmas:true,title:"A Silent Night in Hollybrook",
+  places:["Hollybrook", "Mistletoe Hollow", "Evergreen Falls"],
+  weather:XW,
+  open:["Welcome to {place}, where the Christmas market sells mulled wine, hand-knitted scarves and, apparently, fear. Three carollers have gone missing this week, and the mayor has finally admitted it might not be 'seasonal flu'. Tonight, under {moon}, the whole town meets by the big tree. Bring a torch, and a friend you trust. If you have one.", "Snow has blocked the only road out of {place}. The bakery has run out of gingerbread, Mrs Higgins's cat has run off, and something keeps howling Jingle Bells at midnight. Badly."],
+  night:["The market closes, the last mulled wine is gone and {weather} settles over {place}. Everyone goes home and checks under the bed. Twice.", "Candles flicker in every window. Old Mr Pemberton leaves out a mince pie for Santa, then a second one, just in case Santa is a wolf.", "The church choir finishes Silent Night. Someone in the back row hums it a little too hungrily."],
+  death:["This morning the carol singers knocked on <em>{name}</em>'s door. Nobody answered, and the door fell off. <em>{name}</em> is no longer with us. The carollers have cancelled the rest of their route.", "<em>{name}</em> was found by the frozen fountain, still holding half a candy cane. Gone too soon. So was the candy cane.", "Mrs Higgins found her cat. She also found <em>{name}</em>. Only one of them is coming home."],
+  saved:["Scratching at a door, a growl, a crash... then one very angry grandma with a rolling pin. Everybody survived the night.", "Someone was hunted last night, but they're alive, a bit shaken, and already telling the whole bakery queue about it."],
+  exile:["The town has decided. <em>{name}</em> leaves on the last sleigh out of {place}, with a fruitcake for the road. Nobody wanted the fruitcake either.", "<em>{name}</em> is walked to the edge of the woods while the whole town sings a slightly passive-aggressive carol."],
+  none:["The town meeting turns into an argument about whose turn it is to bring mince pies. Nobody is voted out.", "Accusations fly, feelings are hurt, Aunt Maureen storms out, and nobody is chosen. A normal family Christmas, really."],
+  vwin:["The last wolf is gone. {place} throws the biggest Christmas dinner it has ever seen, and this time nobody is on the menu."],
+  wwin:["By Christmas morning {place} is very quiet, very festive and very empty. The werewolves are wearing the paper crowns from the crackers."]},
+ lodge:{xmas:true,title:"The Christmas Party at Frostwood",
+  places:["Frostwood Lodge", "Hollingsworth Manor", "the Pinecrest Chalet"],
+  weather:XW,
+  open:["The boss has invited everyone to {place} for the office Christmas party. There's eggnog, a secret Santa and a karaoke machine nobody asked for. Then a blizzard knocked out the power, the host vanished, and the only thing louder than the karaoke is the howling outside. Under {moon}, everyone looks at each other. Someone here is more than just a terrible singer.", "Everyone at {place} drew a name for secret Santa. One guest drew a name and decided to have them for dinner."],
+  night:["The fire burns low, the fairy lights flicker out, and everyone goes to bed pretending they didn't just see Dave from accounts sharpening his teeth.", "{weather} rattles the windows. The karaoke machine switches itself on, plays two notes of a Christmas song and dies. Everyone agrees that's for the best.", "The guests lock their doors, wedge a chair under the handle and hug their secret Santa gifts. Mostly socks."],
+  death:["<em>{name}</em>'s secret Santa present is still under the tree. <em>{name}</em> is not. It was a scented candle. They wouldn't have liked it anyway.", "At breakfast, <em>{name}</em>'s chair is empty. Their ugly Christmas jumper is on the stairs, and honestly, it's the least ugly it has ever looked.", "The eggnog bowl is smashed, the tinsel is shredded and <em>{name}</em> has left the party. Permanently. In their honour, there will be no more karaoke."],
+  saved:["A howl woke the whole lodge at 2 a.m. Someone was attacked, but they're fine, and they will not stop talking about it over pancakes.", "Something clawed at a bedroom door all night. The guest inside slept through the whole thing with earplugs in. Lucky them."],
+  exile:["The guests vote. <em>{name}</em> is locked outside in the snow with nothing but their Christmas jumper and a party popper.", "<em>{name}</em> is sent down the mountain on a tea tray. The party carries on, but nobody touches the karaoke."],
+  none:["Everyone argues about who ate the last mince pie, then who might be a werewolf, then why Dave brought a ukulele. No decision.", "Nobody is voted out. The guests retreat to their rooms with their drinks and their suspicions."],
+  vwin:["The snowplough arrives on Christmas morning. The survivors finally open their secret Santa gifts. Everyone got socks. Nobody complains."],
+  wwin:["The rescue team reaches {place} on Boxing Day. The presents are open, the eggnog is gone and the werewolves are doing karaoke."]},
+ hdb:{xmas:true,sg:true,title:"Christmas at Block 88",
+  places:["Block 88, Toa Payoh", "Block 512, Tampines", "Block 233, Ang Mo Kio"],
+  weather:SGW,
+  open:["It's December at {place}. The Residents' Committee has put fairy lights up at the void deck, Auntie Lim has been choping the best table for the Christmas potluck since six in the morning, and three residents have gone missing this week. The Town Council says it is under investigation. Tonight, under {moon}, everyone gathers at the void deck. Some of you are werewolves. Aiyah, why like that?", "Wah lau. Every night at {place} there's howling from the rubbish chute, and this morning the kopitiam uncle found claw marks on the lift door. Somebody here is not just kiasu. They're hungry."],
+  night:["The kopitiam pulls down its shutters, the last bus leaves the interchange, and {weather} settles over {place}. Everyone locks the gate, then the door, then goes back to check the gate again.", "The void deck lights flicker. Somewhere on the fourteenth floor, an auntie is watching her Korean drama very loudly. Perfect cover for a werewolf.", "Lights out at {place}. Only the 24-hour minimart is still open, and even the cashier looks nervous."],
+  death:["This morning the cleaner found <em>{name}</em> at the void deck, right next to the Christmas tree the RC paid four hundred dollars for. The tree survived. <em>{name}</em> did not.", "<em>{name}</em> didn't come down for kopi this morning. Their slippers are still outside the door. Jialat.", "The neighbours heard scratching at <em>{name}</em>'s door last night and assumed it was renovation. It was not renovation."],
+  saved:["Something tried to get into a flat last night, but the metal gate, three padlocks and one very loud auntie were too much for it. Everyone survived. Steady.", "A howl, a crash, then someone shouting 'Oi! What are you doing!' down the corridor. By morning everyone is alive, and the block chat group is on fire."],
+  exile:["The residents have voted. <em>{name}</em> is escorted out of {place} with a packet of chicken rice for the road. Bye bye, don't come back.", "<em>{name}</em> is reported to the Town Council, the RC and the block chat group, then sent away. Very efficient."],
+  none:["The meeting goes round and round. Someone complains about the corridor bicycles, someone else about the pigeons, and nobody is voted out. Typical residents' meeting.", "Everyone points at everyone, one auntie says 'I don't know, I mind my own business', and no decision is made."],
+  vwin:["The last werewolf is gone. {place} finally has its Christmas potluck at the void deck: curry, satay, log cake, and nobody on the menu. Shiok!"],
+  wwin:["By Christmas morning {place} is very, very quiet. All that's left at the void deck is the four-hundred-dollar tree, and a werewolf in a Santa hat."]},
+ orchard:{xmas:true,sg:true,title:"Werewolves on Orchard Road",
+  places:["Orchard Road", "Marina Bay", "the Christmas village at Gardens by the Bay"],
+  weather:SGW,
+  open:["Every December, half of Singapore squeezes into {place} to see the Christmas lights and take the exact same photo as everyone else. This year, people keep disappearing in the crowd, and the security guards have found fur on the escalators. Under {moon}, the remaining shoppers huddle by the giant tree. Someone here isn't just queuing for bubble tea.", "Wah, {place} is packed tonight. Fake snow, carollers, a three-hour queue for a cafe nobody can pronounce. And also, apparently, werewolves. Keep your bags close, and your friends closer."],
+  night:["The malls close, the last train pulls out of the MRT station, and {weather} rolls in over {place}.", "The fake snow machine sputters and stops. In the dark, something sniffs the air near the food court.", "Everyone rushes for the last train home. Not everyone is going to make it."],
+  death:["<em>{name}</em> was last seen queuing for a limited-edition Christmas drink. The queue moved on. <em>{name}</em> did not.", "Security found <em>{name}</em>'s shopping bags under the giant tree this morning. All the receipts are there. <em>{name}</em> is not.", "<em>{name}</em> tried to get a taxi at midnight on Christmas Eve. Honestly, that was always going to end badly."],
+  saved:["Someone was chased through the underpass last night, but they ran straight into a crowd of tourists taking selfies, and the werewolf gave up. Everyone survived.", "A growl, a scream, and then a private-hire car arrived just in time. Whoever was hunted lived to complain about the surge pricing."],
+  exile:["The shoppers have voted. <em>{name}</em> is put on the slowest bus out of town, the one that stops at every single stop.", "<em>{name}</em> is banned from {place} and told to do their Christmas shopping online from now on."],
+  none:["Everyone argues, but it's so crowded nobody can hear a thing. No one is voted out.", "The group can't agree who to vote out, just like they couldn't agree where to eat. No decision."],
+  vwin:["The last werewolf has been caught. The lights of {place} sparkle, the carollers start again, and everyone finally gets their Christmas photo. Shiok!"],
+  wwin:["On Christmas morning {place} is empty, except for the lights, the fake snow, and some very well-fed werewolves wearing reindeer antlers."]},
+ office:{xmas:true,sg:true,title:"The Office Party at Raffles Place",
+  places:["a Raffles Place office tower", "a Shenton Way office", "a Tanjong Pagar office"],
+  weather:SGW,
+  open:["It's the company Christmas party at {place}. There's a lucky draw, a secret Santa with a ten-dollar limit, and the same caterer as last year. Then the lights went out, the CEO vanished halfway through his speech, and HR found claw marks on the pantry fridge. Under {moon}, the colleagues stare at each other. Someone here is not just a quiet intern.", "Nobody at {place} has finished their year-end reports, but everyone has finished the free-flow drinks. Now the boss is missing, and the lucky draw prize, a brand-new fridge, has been eaten. Not emptied. Eaten."],
+  night:["The office lights switch off automatically at eleven to save electricity. Everyone is still at their desks, of course.", "{weather} drums on the windows of {place}. The photocopier makes a strange noise. It always makes a strange noise. But tonight, maybe it's not the photocopier.", "One by one the colleagues head home, pretending they didn't just see the finance manager sharpening her nails. On the shredder."],
+  death:["<em>{name}</em> was found in the pantry this morning, next to the last curry puff. Out of respect, nobody has touched the curry puff.", "<em>{name}</em> didn't reply to the morning email. Or the follow-up email. Or the 'just circling back' email. Not a good sign.", "<em>{name}</em> won the lucky draw last night. Very unlucky, as it turns out."],
+  saved:["Someone was cornered in the meeting room last night, but they used the projector screen as a shield. Everyone survived. Somebody please call IT about the screen.", "A howl from the server room at two in the morning, then silence. Everyone turns up to the morning meeting, late as usual, but alive."],
+  exile:["The team has voted. <em>{name}</em> is walked out by security, carrying their things in a cardboard box, just like in the movies.", "<em>{name}</em> has been let go. HR says it was a mutual decision. It was not a mutual decision."],
+  none:["The meeting overruns, nobody decides anything, and someone says 'let's take this offline'. No one is voted out.", "Everyone agrees to revisit this next quarter. No one is voted out."],
+  vwin:["The last werewolf has been fired. The party starts again, the lucky draw is redone, and somebody finally wins the fridge. Happy holidays, from management."],
+  wwin:["When the cleaner comes in on Boxing Day, {place} is empty. All that's left is one ten-dollar secret Santa gift. It's a mug."]}
 };
 
-const S={n:8,names:[],counts:{wolf:2,seer:1,doctor:1},themeKey:'random',timerLen:300,voice:false,players:[],view:'setup',showRoles:false,log:[]};
-try{const saved=JSON.parse(localStorage.getItem('ww-setup')||'null');if(saved)Object.assign(S,{n:saved.n||8,names:saved.names||[],timerLen:saved.timerLen??300,themeKey:saved.themeKey||'random',qrMode:saved.qrMode||'card',linkUrl:saved.linkUrl||''})}catch(e){}
-const save=()=>{try{localStorage.setItem('ww-setup',JSON.stringify({n:S.n,names:S.names,timerLen:S.timerLen,themeKey:S.themeKey,qrMode:S.qrMode,linkUrl:S.linkUrl}))}catch(e){}};
+const S={n:8,names:[],counts:{wolf:2,seer:1,doctor:1},themeKey:'sg',timerLen:300,voice:false,players:[],view:'setup',showRoles:false,log:[]};
+try{const saved=JSON.parse(localStorage.getItem('ww-setup')||'null');if(saved)Object.assign(S,{n:saved.n||8,names:saved.names||[],timerLen:saved.timerLen??300,themeKey:(!saved.themeKey||saved.themeKey==='random'||saved.themeKey==='xmas')?'sg':saved.themeKey,qrMode:saved.qrMode||'card',linkUrl:saved.linkUrl||'',voice:!!saved.voice,voiceName:saved.voiceName||'',rate:saved.rate||0.9})}catch(e){}
+const save=()=>{try{localStorage.setItem('ww-setup',JSON.stringify({n:S.n,names:S.names,timerLen:S.timerLen,themeKey:S.themeKey,qrMode:S.qrMode,linkUrl:S.linkUrl,voice:S.voice,voiceName:S.voiceName,rate:S.rate}))}catch(e){}};
 
 /* sky decor */
 {let st='';for(let i=0;i<60;i++)st+=`<circle cx="${Math.random()*800|0}" cy="${Math.random()*170|0}" r="${(Math.random()*1.4+.4).toFixed(1)}" fill="#fff" opacity="${(Math.random()*.6+.3).toFixed(2)}"/>`;$('stars').innerHTML=st;
- const hx=[150,205,268,330,392,470,530];let v='';hx.forEach((x,i)=>{const s=.7+(i%3)*.18,y=232-58*s;v+=`<g transform="translate(${x} ${y}) scale(${s})"><use href="#house"/><rect x="10" y="30" width="9" height="10" style="fill:var(--win)"/><rect x="29" y="30" width="9" height="10" style="fill:var(--win)"/></g>`});
+ let sn='';for(let i=0;i<70;i++)sn+=`<circle cx="${Math.random()*800|0}" cy="0" r="${(Math.random()*1.8+.8).toFixed(1)}" opacity="${(Math.random()*.5+.5).toFixed(2)}" style="animation-duration:${(Math.random()*6+5).toFixed(1)}s;animation-delay:-${(Math.random()*10).toFixed(1)}s"/>`;$('snow').innerHTML=sn;
+ const LC=['#ff4d5a','#ffd23f','#3ddc84','#4dabff','#ff8ad8'];let li='';for(let x=10;x<800;x+=16){const y=Math.round(206-10*Math.sin(x/60));li+=`<circle cx="${x}" cy="${y}" r="3" fill="${LC[(x/16|0)%5]}" style="animation-delay:-${(x%7)/4}s"/>`}$('lights').innerHTML=`<path d="M0 206 ${Array.from({length:51},(_,i)=>`L${i*16} ${Math.round(206-10*Math.sin(i*16/60))}`).join(' ')}" stroke="#0006" fill="none"/>`+li;
+ const hx=[150,205,268,330,392,470,530];let v='';hx.forEach((x,i)=>{const s=.7+(i%3)*.18,y=232-58*s;v+=`<g transform="translate(${x} ${y}) scale(${s})"><use href="#house"/><path class="cap" d="M-3 23 L24 -2 L51 23 L44 22 L24 5 L4 22Z" fill="#f4f8ff"/><rect x="10" y="30" width="9" height="10" style="fill:var(--win)"/><rect x="29" y="30" width="9" height="10" style="fill:var(--win)"/></g>`});
  v+=`<g transform="translate(600 140)"><rect x="0" y="20" width="28" height="80"/><path d="M-4 22 L14 -14 L32 22Z"/><rect x="9" y="40" width="10" height="14" style="fill:var(--win)"/></g>`;$('village').innerHTML=v}
 
 /* ---------- setup ---------- */
@@ -279,22 +375,26 @@ function renderRoles(){
 $('roleSteps').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;S.counts[b.dataset.k]+= +b.dataset.d;renderRoles()};
 $('n').oninput=e=>{S.n=+e.target.value;S.counts=auto(S.n);renderSetup()};
 $('auto').onclick=()=>{S.counts=auto(S.n);renderRoles()};
-$('themeSel').innerHTML='<option value="random">Surprise me (random each game)</option>'+Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.title}</option>`).join('');
+$('themeSel').innerHTML='<option value="sg">Singapore Christmas tales (random each game)</option><option value="xmas">Snowy Christmas tales (random each game)</option><option value="random">Any tale (random each game)</option>'+Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.title}</option>`).join('');
 $('themeSel').value=S.themeKey;$('timerSel').value=String(S.timerLen);
-$('themeSel').onchange=e=>S.themeKey=e.target.value;
+const xmasSel=()=>{const t=THEMES[S.themeKey]||{};document.body.dataset.xmas=(S.themeKey==='sg'||t.sg)?'2':(S.themeKey==='xmas'||t.xmas)?'1':''};
+$('themeSel').onchange=e=>{S.themeKey=e.target.value;save();xmasSel()};
 $('timerSel').onchange=e=>S.timerLen=+e.target.value;
 $('linkUrl').placeholder=autoUrl;$('linkUrl').value=S.linkUrl||'';$('linkUrl').oninput=e=>{S.linkUrl=e.target.value;save()};
 $('linkNote').textContent=onClaude?'Right now this is the claude.ai link, so phones open Claude. Host this game file on your own website and the QR code will open that instead.':'Using this website\'s own address. Leave blank unless you want a different one.';
 $('qrMode').value=S.qrMode||'card';$('qrMode').onchange=e=>{S.qrMode=e.target.value;save()};
-$('voice').onchange=e=>S.voice=e.target.checked;
+$('voice').checked=!!S.voice;$('voice').onchange=e=>{S.voice=e.target.checked;save()};
+$('voiceSel').onchange=e=>{S.voiceName=e.target.value;save()};$('rateSel').value=String(S.rate||0.9);$('rateSel').onchange=e=>{S.rate=+e.target.value;save()};
+$('testVoice').onclick=()=>speak(S.themeKey==='sg'?'Okay everyone, gather round. Phones down, lights off. Tonight\'s story is a little bit scary... and a little bit lame. Ready or not, here we go.':'Gather round, everyone. Lights down. Tonight\'s tale is a little bit scary... and a little bit silly. Here we go.');
 
 /* ---------- story ---------- */
 const TKEYS=Object.keys(THEMES);
 const ri=a=>Math.random()*a.length|0;
-function setStory(tk,pi,mi,wi,oi){S.tk=tk;S.th=THEMES[TKEYS[tk]];S.pi=pi;S.mi=mi;S.wi=wi;S.oi=oi;S.place=S.th.places[pi];S.moon=MOONS[mi];S.weather=WEATHER[wi];S.bag={};S.opening=fillT(S.th.open[oi])}
+function setStory(tk,pi,mi,wi,oi){S.tk=tk;S.th=THEMES[TKEYS[tk]];S.pi=pi;S.mi=mi;S.wi=wi;S.oi=oi;S.place=S.th.places[pi];S.moon=MOONS[mi];S.weather=(S.th.weather||WEATHER)[wi];document.body.dataset.xmas=S.th.sg?'2':S.th.xmas?'1':'';S.bag={};S.opening=fillT(S.th.open[oi])}
 function newStory(){
-  const key=S.themeKey==='random'?rnd(TKEYS.filter(k=>k!==S.lastTheme)):S.themeKey;S.lastTheme=key;
-  const th=THEMES[key];setStory(TKEYS.indexOf(key),ri(th.places),ri(MOONS),ri(WEATHER),ri(th.open));
+  const pool=S.themeKey==='sg'?TKEYS.filter(k=>THEMES[k].sg):S.themeKey==='xmas'?TKEYS.filter(k=>THEMES[k].xmas&&!THEMES[k].sg):S.themeKey==='random'?TKEYS:[S.themeKey];
+  const key=rnd(pool.length>1?pool.filter(k=>k!==S.lastTheme):pool);S.lastTheme=key;
+  const th=THEMES[key];setStory(TKEYS.indexOf(key),ri(th.places),ri(MOONS),ri(th.weather||WEATHER),ri(th.open));
 }
 function fillT(t,name){t=t.replace(/\{place\}/g,S.place).replace(/\{moon\}/g,S.moon).replace(/\{weather\}/g,S.weather).replace(/\{name\}/g,esc(name||''));return t.charAt(0).toUpperCase()+t.slice(1)}
 function line(cat,name){
@@ -302,11 +402,66 @@ function line(cat,name){
   return fillT(S.bag[cat].pop(),name);
 }
 const plain=h=>h.replace(/<[^>]+>/g,'').replace(/&#39;/g,"'").replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
-function say(html){if(!S.voice||!('speechSynthesis' in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(plain(html));u.rate=.92;u.pitch=.9;speechSynthesis.speak(u)}catch(e){}}
+let VOICES=[],CT=null,vGen=0,vBusy=false,vT=null,vCur=null,vPaused=null;const VQ=[];
+function vScore(v){const n=v.name,l=(v.lang||'').replace('_','-');let k=0;
+  if(/natural|neural/i.test(n))k+=60;else if(/online/i.test(n))k+=40;if(/premium|enhanced/i.test(n))k+=45;if(/google/i.test(n))k+=25;
+  if(/en-SG/i.test(l))k+=30;else if(/en-GB/i.test(l))k+=12;else if(/en-(AU|IE|NZ)/i.test(l))k+=8;
+  if(/daniel|serena|kate|arthur|moira|libby|ryan|sonia|wayne|luna|thomas|maisie/i.test(n))k+=10;if(/compact|espeak|zira|david|mark|fred|albert/i.test(n))k-=20;return k}
+function loadVoices(){try{VOICES=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)).sort((x,y)=>vScore(y)-vScore(x));fillVoiceSel()}catch(e){}}
+function fillVoiceSel(){const el=$('voiceSel');if(!el)return;const cur=S.voiceName||'';
+  el.innerHTML='<option value="">Best voice on this device'+(VOICES[0]?' ('+esc(VOICES[0].name)+')':'')+'</option>'+(CT?'<option value="claude">Claude storyteller (on claude.ai)</option>':'')+VOICES.map(v=>`<option value="${esc(v.name)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('');el.value=cur;if(el.value!==cur)el.value=''}
+if('speechSynthesis' in window){loadVoices();try{speechSynthesis.addEventListener('voiceschanged',loadVoices)}catch(e){}}
+try{if(window.claude&&typeof claude.use==='function')claude.use('tts').then(t=>{if(t){CT=t;if(!S.voiceName)S.voiceName='claude';fillVoiceSel()}}).catch(()=>{})}catch(e){}
+const pickVoice=()=>VOICES.find(v=>v.name===S.voiceName)||VOICES[0]||null;
+function speak(html,append){
+  const txt=plain(html).replace(/\s+/g,' ').trim();if(!txt)return;
+  if(CT&&S.voiceName==='claude'){const line=[{text:txt,voice:'rounded',rate:+S.rate||.9,language:'en'}];vPaused=null;ctOn=true;vUI();(append?CT.add(line):CT.speak(line)).catch(()=>{}).finally(()=>{});return}
+  if(!('speechSynthesis' in window))return;
+  if(!append){vGen++;VQ.length=0;clearTimeout(vT);vBusy=false;vCur=null;try{speechSynthesis.cancel()}catch(e){}}
+  vPaused=null;
+  (txt.match(/[^.!?…]+(?:[.!?…]+["'’”)]*|$)/g)||[txt]).map(p=>p.trim()).filter(Boolean).forEach(p=>VQ.push(p));
+  if(!vBusy)vNext(vGen);
+}
+function vNext(g){
+  if(g!==vGen)return;const p=VQ.shift();if(!p){vBusy=false;vCur=null;vUI();return}vBusy=true;vCur=p;vUI();
+  try{const u=new SpeechSynthesisUtterance(p),v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
+    u.rate=+S.rate||.9;u.pitch=/[!?]["'’”]?$/.test(p)?1.06:/\.\.\.|…/.test(p)?.9:.97;
+    const done=()=>{if(g!==vGen)return;vT=setTimeout(()=>vNext(g),/\.\.\.|…/.test(p)?700:/[!?]["'’”]?$/.test(p)?420:330)};
+    u.onend=done;u.onerror=done;speechSynthesis.speak(u)}catch(e){vBusy=false}
+}
+let ctOn=false;
+function vStop(){vGen++;VQ.length=0;clearTimeout(vT);vBusy=false;vCur=null;vPaused=null;try{speechSynthesis.cancel()}catch(e){}if(CT)try{CT.stop()}catch(e){}ctOn=false;vUI()}
+function vPause(){
+  if(CT&&S.voiceName==='claude'){try{if(vPaused){CT.resume();vPaused=null}else{CT.pause();vPaused=[]}}catch(e){}vUI();return}
+  if(vPaused){const rest=vPaused;vPaused=null;VQ.push(...rest);if(!vBusy)vNext(vGen);vUI();return}
+  if(!vBusy)return;const rest=[vCur,...VQ].filter(Boolean);vGen++;VQ.length=0;clearTimeout(vT);vBusy=false;vCur=null;try{speechSynthesis.cancel()}catch(e){}vPaused=rest;vUI();
+}
+function vUI(){const active=vBusy||!!vPaused||ctOn,pb=$('pauseBtn'),sb=$('stopBtn'),tg=$('voiceTog');if(!pb)return;
+  pb.disabled=!active;pb.textContent=vPaused?'Resume':'Pause';sb.disabled=!active;tg.textContent='Storyteller: '+(S.voice?'on':'off');tg.setAttribute('aria-pressed',S.voice?'true':'false')}
+try{if(window.claude&&typeof claude.use==='function')claude.use('tts').then(t=>{if(t)t.onState(({state})=>{ctOn=state!=='idle';if(state==='idle')vPaused=null;vUI()})}).catch(()=>{})}catch(e){}
+$('pauseBtn').onclick=vPause;$('stopBtn').onclick=vStop;
+$('voiceTog').onclick=()=>{S.voice=!S.voice;if(!S.voice)vStop();$('voice').checked=S.voice;save();vUI()};
+function say(html,append){if(S.voice)speak(html,append)}
 function narrate(html,lbl){S.narr=html;S.narrLbl=lbl||'The story';say(html)}
-$('sayBtn').onclick=()=>{const v=S.voice;S.voice=true;say(S.narr||'');S.voice=v};
+$('sayBtn').onclick=()=>speak(S.narr||'');
+
 function log(t){S.log.push(`${S.phase==='day'?'Day':'Night'} ${S.round}: ${t}`)}
 
+const BR_CATS=[['open','Opening'],['night','Nightfall'],['death','Someone is killed'],['saved','Someone is saved'],['exile','Voted out'],['none','No one voted out'],['vwin','The village wins'],['wwin','The werewolves win']];
+let brLines=[];
+$('brSel').innerHTML=[['sg','Singapore Christmas'],['xmas','Snowy Christmas'],['spooky','Spooky classics']].map(([g,l])=>`<optgroup label="${l}">${TKEYS.filter(k=>g==='sg'?THEMES[k].sg:g==='xmas'?THEMES[k].xmas&&!THEMES[k].sg:!THEMES[k].xmas).map(k=>`<option value="${k}">${esc(THEMES[k].title)}</option>`).join('')}</optgroup>`).join('');
+$('brSel').value=THEMES[S.themeKey]?S.themeKey:TKEYS.find(k=>THEMES[k].sg);
+function renderBrowse(){
+  const th=THEMES[$('brSel').value],place=th.places[0],wx=(th.weather||WEATHER)[0];brLines=[];
+  const f=t=>{t=t.replace(/\{place\}/g,place).replace(/\{moon\}/g,MOONS[4]).replace(/\{weather\}/g,wx).replace(/\{name\}/g,'Player 3');return t.charAt(0).toUpperCase()+t.slice(1)};
+  $('brNav').innerHTML=BR_CATS.map(([c,l])=>`<a href="#br-${c}" data-jump="${c}">${l}</a>`).join('');
+  $('brOut').innerHTML=`<p class="small mute" style="margin:14px 0 0">Places this story can use: ${th.places.map(esc).join(', ')}.</p>`+BR_CATS.map(([c,l])=>`<h4 id="br-${c}">${l}</h4>`+th[c].map(t=>{brLines.push(f(t));return `<div class="ln"><p class="story">${f(t)}</p><button class="say" data-say="${brLines.length-1}">Play</button></div>`}).join('')).join('');
+}
+$('brSel').onchange=renderBrowse;
+$('browse').addEventListener('toggle',()=>{if($('browse').open)renderBrowse()});
+$('brOut').onclick=e=>{const b=e.target.closest('[data-say]');if(b)speak(brLines[+b.dataset.say])};
+$('brNav').onclick=e=>{const a=e.target.closest('[data-jump]');if(!a)return;e.preventDefault();const t=$('br-'+a.dataset.jump);if(t)t.scrollIntoView({behavior:'smooth',block:'start'})};
+$('brUse').onclick=e=>{S.themeKey=$('brSel').value;$('themeSel').value=S.themeKey;save();xmasSel();e.target.textContent='Chosen for the next game';setTimeout(()=>e.target.textContent='Use this story',2000)};
 /* ---------- deal ---------- */
 function deal(){
   save();
@@ -550,7 +705,7 @@ function renderAction(){
   const a=$('action'),st=S.steps&&S.steps[S.step];let h='';
   if(S.phase==='night'){
     const roleAlive=r=>S.players.some(p=>p.role===r&&p.alive);
-    if(st==='sleep')h=`<p class="instr">Say: "Everyone, close your eyes. Slap your knees softly so no one can hear movement."</p><p class="mute">Wait until every eye is closed.</p><button class="pri" data-act="next">Everyone's eyes are closed</button>`;
+    if(st==='sleep')h=`<p class="instr">Say: "Everyone, close your eyes. Slap your knees softly so no one can hear movement."</p><p class="mute">Wait until every eye is closed. ${esc(rnd(QUIPS))}</p><button class="pri" data-act="next">Everyone's eyes are closed</button>`;
     else if(st==='wolf')h=`<p class="instr">Say: "Werewolves, open your eyes. Look at each other. Silently point at your victim."</p><p class="mute small">Tap who they point at, then say "Werewolves, close your eyes."</p>${chips(alive().filter(p=>p.role!=='wolf'))}<button class="pri" data-act="wolf" ${S.sel==null?'disabled':''}>Confirm the werewolves' target</button>`;
     else if(st==='doctor')h=roleAlive('doctor')?`<p class="instr">Say: "Doctor, open your eyes. Point at someone to protect tonight."</p><p class="mute small">They may choose themselves. Then say "Doctor, close your eyes."</p>${chips(alive())}<button class="pri" data-act="doctor" ${S.sel==null?'disabled':''}>Confirm the Doctor's choice</button>`
       :`<p class="instr">Say: "Doctor, open your eyes... Doctor, close your eyes."</p><p class="mute">The Doctor has been eliminated, but call them anyway so nobody can tell. Pause a few seconds.</p><button class="pri" data-act="next">Continue</button>`;
@@ -558,7 +713,7 @@ function renderAction(){
       if(!roleAlive('seer'))h=`<p class="instr">Say: "Seer, open your eyes... Seer, close your eyes."</p><p class="mute">The Seer has been eliminated, but call them anyway. Pause a few seconds.</p><button class="pri" data-act="next">Continue</button>`;
       else if(S.seerShown){const p=S.players[S.night.seer],w=p.role==='wolf';h=`<p class="instr">Show the Seer silently:</p><div class="result">${esc(p.name)}: ${w?'thumbs UP, a werewolf':'thumbs DOWN, not a werewolf'}</div><p class="mute small">Then say "Seer, close your eyes."</p><button class="pri" data-act="next">Continue</button>`}
       else h=`<p class="instr">Say: "Seer, open your eyes. Point at someone whose true nature you wish to know."</p>${chips(alive().filter(p=>p.role!=='seer'))}<button class="pri" data-act="seer" ${S.sel==null?'disabled':''}>Reveal the answer to me</button>`}
-    else if(st==='dawn')h=`<p class="instr">The night is over.</p><p class="mute">Say "Everyone, wake up," then press the button to reveal what happened.</p><button class="pri" data-act="day" style="font-size:19px;min-height:56px">Wake the village: it's day</button>`;
+    else if(st==='dawn')h=`<p class="instr">Say: "The night is over... Everyone, open your eyes."</p><p class="mute">Then press the button to reveal what happened.</p><button class="pri" data-act="day" style="font-size:19px;min-height:56px">Wake the village: it's day</button>`;
   }else{
     if(!S.dayDone)h=`<p class="instr">${S.round===1?'First day: everyone introduces themselves (they don\'t have to tell the truth). Then d':'D'}iscuss who might be a werewolf.</p>
      <p class="mute small">An accusation needs a second player to back it. The accused gets 30 seconds to defend themselves. A majority vote eliminates them, and they leave without revealing their role.</p>
@@ -568,13 +723,15 @@ function renderAction(){
     else h=`<p class="instr">The day is done.</p><button class="pri" data-act="night" style="font-size:19px;min-height:56px">Let night fall</button>`;
   }
   a.innerHTML=h;
+  const key=[S.view,S.round,S.phase,st,S.seerShown,S.dayDone].join('|');
+  if(key!==S.spokenKey){S.spokenKey=key;const m=h.match(/Say: "([^"]+)"/);if(m)say(m[1],true)}
 }
 $('action').onclick=e=>{
   const c=e.target.closest('[data-pick]');if(c){S.sel=+c.dataset.pick;renderAction();return}
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;
-  if(act==='next')nextStep();
-  else if(act==='wolf'){S.night.wolf=S.sel;log(`Werewolves targeted ${S.players[S.sel].name}.`);nextStep()}
-  else if(act==='doctor'){S.night.doc=S.sel;log(`Doctor protected ${S.players[S.sel].name}.`);nextStep()}
+  if(act==='next'){if(S.phase==='night'&&S.steps[S.step]==='seer'&&S.seerShown)say('Seer, close your eyes.',true);nextStep()}
+  else if(act==='wolf'){say('Werewolves, close your eyes.',true);S.night.wolf=S.sel;log(`Werewolves targeted ${S.players[S.sel].name}.`);nextStep()}
+  else if(act==='doctor'){say('Doctor, close your eyes.',true);S.night.doc=S.sel;log(`Doctor protected ${S.players[S.sel].name}.`);nextStep()}
   else if(act==='seer'){S.night.seer=S.sel;S.seerShown=true;S.sel=null;log(`Seer checked ${S.players[S.night.seer].name}.`);renderAction()}
   else if(act==='day')toDay();
   else if(act==='timer')toggleTimer();
@@ -596,7 +753,7 @@ function render(){
   const v=S.view;['Setup','Deal','Game','End','Player'].forEach(k=>$('v'+k).hidden=v!==k.toLowerCase());
   const ph=v==='game'?S.phase:v==='end'?(S.winner==='village'?'day':'night'):'night';document.body.dataset.phase=ph;
   if(v==='player'){$('pill').textContent='Your secret role';if(location.hash.startsWith('#j-'))renderJoin(location.hash.slice(3));else renderPlayer(dec(location.hash.slice(2)));return}
-  if(v==='setup'){$('pill').textContent='Setup';$('phaseTitle').textContent='A new tale';$('storyTitle').textContent='Gather between 3 and 20 players';renderSetup()}
+  if(v==='setup'){xmasSel();$('pill').textContent='Setup';$('phaseTitle').textContent=S.themeKey==='sg'?'A Singapore Christmas':S.themeKey==='xmas'?'A Christmas tale':'A new tale';$('storyTitle').textContent='Gather between 3 and 20 players';renderSetup()}
   if(v==='deal'){$('pill').textContent='Dealing roles';$('phaseTitle').textContent=S.th.title;$('storyTitle').textContent='Set in '+S.place;renderDeal()}
   if(v==='game'){const t=(S.phase==='night'?'Night ':'Day ')+S.round;$('pill').textContent=t;$('phaseTitle').textContent=S.phase==='night'?'Night '+S.round:'Day '+S.round;$('storyTitle').textContent=S.th.title;
     $('narr').innerHTML=S.narr;$('narrLbl').textContent=S.narrLbl;renderAction();
@@ -604,7 +761,7 @@ function render(){
     $('roster').innerHTML=rosterHtml(false);$('log').innerHTML=S.log.map(l=>`<li>${esc(l)}</li>`).join('')}
   if(v==='end'){$('pill').textContent='Game over';$('phaseTitle').textContent=S.winner==='village'?'The village wins':'The werewolves win';$('storyTitle').textContent=S.th.title;$('endStory').innerHTML=S.narr;$('endRoster').innerHTML=rosterHtml(true)}
   window.scrollTo({top:0,behavior:'smooth'});
-  broadcast();
+  broadcast();vUI();
 }
 S.counts=auto(S.n);
 const route=()=>{if(location.hash.startsWith('#c')||location.hash.startsWith('#j-')){S.view='player'}else if(S.view==='player'){S.view='setup'}render()};
