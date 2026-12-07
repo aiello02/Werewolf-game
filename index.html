@@ -100,6 +100,7 @@ input[type=range]{padding:0;accent-color:var(--acc)}
     <h2 style="font-size:32px">The story</h2>
     <div class="row" style="margin-top:10px">
       <label style="flex:1 1 220px"><span class="small mute">Setting</span><select id="themeSel"></select></label>
+      <label style="flex:1 1 160px"><span class="small mute">Story length</span><select id="shortSel"><option value="1">Short and simple</option><option value="0">Full story</option></select></label>
       <label style="flex:1 1 160px"><span class="small mute">Day discussion timer</span><select id="timerSel"><option value="180">3 minutes</option><option value="300" selected>5 minutes</option><option value="420">7 minutes</option><option value="0">No timer</option></select></label>
     </div>
     <label style="display:block;margin-top:12px"><span class="small mute">What players see after scanning</span><select id="qrMode"><option value="card">Their own role card page (share this page by public link first)</option><option value="text">Plain text of their role (works without sharing)</option></select></label>
@@ -109,14 +110,14 @@ input[type=range]{padding:0;accent-color:var(--acc)}
     <div class="row" style="margin-top:8px">
       <label style="flex:2 1 240px"><span class="small mute">Storyteller voice</span><select id="voiceSel"><option value="">Best voice on this device</option></select></label>
       <label style="flex:1 1 140px"><span class="small mute">Pace</span><select id="rateSel"><option value="0.8">Slow and spooky</option><option value="0.9" selected>Storyteller</option><option value="1">Brisk</option></select></label>
-      <button id="testVoice" style="align-self:flex-end">Test voice</button>
+      <div class="row" style="gap:6px;align-self:flex-end"><button id="testVoice">Test voice</button><button class="vpause" disabled>Pause</button><button class="vstop" disabled>Stop</button></div>
     </div>
     <p class="small mute" style="margin:6px 0 0">Voices come from this device. The most natural ones: Microsoft Edge (try the "Natural" voices, including Singapore English ones like Luna or Wayne), Chrome's Google voices, or on iPhone an "Enhanced" voice downloaded in Settings, Accessibility, Spoken Content, Voices.</p>
   </section>
   <section class="card">
     <details id="browse"><summary style="cursor:pointer;font-family:'IM Fell English SC',serif;font-size:28px;list-style-position:outside">Browse all the stories</summary>
-      <p class="small mute">Skim every setting before you play. Tap Play to hear a line in the storyteller voice. In the game, lines come in a random order, with real player names.</p>
-      <div class="row"><label style="flex:2 1 240px"><span class="small mute">Setting</span><select id="brSel"></select></label><button id="brUse" style="align-self:flex-end">Use this story</button></div>
+      <p class="small mute">Skim every setting before you play. This shows the story length you picked above. Tap Play to hear a line in the storyteller voice. In the game, lines come in a random order, with real player names.</p>
+      <div class="row"><label style="flex:2 1 240px"><span class="small mute">Setting</span><select id="brSel"></select></label><button id="brUse" style="align-self:flex-end">Use this story</button><div class="row" style="gap:6px;align-self:flex-end"><button class="vpause" disabled>Pause</button><button class="vstop" disabled>Stop</button></div></div>
       <nav class="row" id="brNav" style="gap:6px;margin:12px 0 0"></nav>
       <div id="brOut"></div>
     </details>
@@ -189,7 +190,7 @@ input[type=range]{padding:0;accent-color:var(--acc)}
 <main class="wrap" id="vGame" hidden>
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute" id="narrLbl">The story</span>
-      <div class="row" style="gap:6px"><button class="say" id="sayBtn">Read aloud</button><button class="say" id="pauseBtn" disabled>Pause</button><button class="say" id="stopBtn" disabled>Stop</button><button class="say" id="voiceTog" aria-pressed="false">Storyteller: off</button></div></div>
+      <div class="row" style="gap:6px"><button class="say" id="sayBtn">Read aloud</button><button class="say vpause" id="pauseBtn" disabled>Pause</button><button class="say vstop" id="stopBtn" disabled>Stop</button><button class="say" id="voiceTog" aria-pressed="false">Storyteller: off</button></div></div>
     <p class="story" id="narr"></p>
   </section>
   <section class="card" id="action"></section>
@@ -214,7 +215,7 @@ input[type=range]{padding:0;accent-color:var(--acc)}
 </style>
 <main class="wrap" id="vHow" hidden>
   <section class="card">
-    <div class="row" style="justify-content:space-between"><button id="howBack">&larr; Back</button><div class="row" style="gap:6px"><button class="pri" id="howAll">Read it all aloud</button><button id="howStop">Stop</button></div></div>
+    <div class="row" style="justify-content:space-between"><button id="howBack">&larr; Back</button><div class="row" style="gap:6px"><button class="pri" id="howAll">Read it all aloud</button><button class="vpause" disabled>Pause</button><button class="vstop" id="howStop" disabled>Stop</button></div></div>
     <div id="howBody" style="margin-top:8px"></div>
   </section>
   <div style="height:30px"></div>
@@ -247,7 +248,8 @@ const ROLES={
 
 const MOONS=['a blood-red moon','a thin silver moon','a swollen yellow moon','a moon half-drowned in cloud','a full white moon'];
 const WEATHER=['a cold wind off the hills','a soft, endless rain','a thick, crawling fog','a crackling frost','a warm and uneasy stillness'];
-const QUIPS=['Yes, you at the back too.','No peeking. We can see you peeking.','Drumming is allowed. A full drum solo is not.','Snoring is optional but encouraged.','If you are a werewolf, try to act surprised later.','Phones down. The werewolves are not on TikTok.'];
+const SHORT={"generic": {"open": ["Welcome to {place}. Werewolves are hiding among you. Find them before it's too late."], "night": ["Night falls on {place}.", "The sun goes down. Everyone goes to sleep.", "Darkness falls once more.", "Another night begins.", "The village goes quiet. Night is here."], "death": ["<em>{name}</em> was killed in the night.", "Morning comes. <em>{name}</em> is dead.", "The werewolves struck. <em>{name}</em> is gone.", "<em>{name}</em> did not survive the night.", "Sad news: <em>{name}</em> was taken by the werewolves."], "saved": ["Good news: nobody died last night.", "The werewolves attacked, but someone was saved.", "Everyone survived the night."], "exile": ["<em>{name}</em> has been voted out.", "The village has spoken. <em>{name}</em> is out.", "<em>{name}</em> is banished.", "By majority vote, <em>{name}</em> is out."], "none": ["No one was voted out today.", "The village couldn't agree. No one is out."], "vwin": ["All the werewolves are gone. The village wins!"], "wwin": ["The werewolves have taken over. The werewolves win!"]}, "xmas": {"open": ["It's Christmas in {place}, but werewolves are hiding among you. Find them before Christmas is ruined."], "night": ["Night falls. Snow covers {place}.", "The fire burns low. Everyone goes to sleep.", "Another cold Christmas night begins.", "The fairy lights go out. Night is here."], "death": ["<em>{name}</em> was found under the Christmas tree. Gone.", "<em>{name}</em> didn't wake up for Christmas.", "The werewolves got <em>{name}</em> last night.", "<em>{name}</em>'s stocking is empty. So is their bed."]}, "hdb": {"open": ["It's Christmas at {place}. Residents keep disappearing. Some of your neighbours are werewolves. Aiyah."], "night": ["Night falls on the HDB block. Everyone locks their gate.", "The kopitiam closes. Lights off at {place}.", "Another night at {place}. Lock the gate.", "The void deck goes quiet. Night is here."], "death": ["<em>{name}</em> didn't come down for kopi. Jialat. They're gone.", "<em>{name}</em> was found at the void deck. RIP.", "Bad news: the werewolves got <em>{name}</em> last night.", "<em>{name}</em>'s slippers are outside, but <em>{name}</em> is gone."], "saved": ["Nobody died last night. Steady!", "The werewolves tried, but everyone survived.", "Someone was attacked, but the auntie next door scared the werewolf away."], "exile": ["<em>{name}</em> is voted out of the block. Bye bye!", "The residents have decided. <em>{name}</em> is out.", "<em>{name}</em> has been reported to the Town Council, and is out."], "none": ["No one was voted out. Typical residents' meeting.", "Cannot agree. No one is out."], "vwin": ["All the werewolves are gone! Potluck at the void deck. Shiok!"], "wwin": ["The werewolves have taken over {place}. The werewolves win!"]}, "orchard": {"open": ["Christmas on {place}. Shoppers keep going missing. Some of you are werewolves."], "night": ["The malls close. Night falls on {place}.", "The last train leaves. Darkness falls.", "Another night on {place}.", "The Christmas lights switch off. Night is here."], "death": ["<em>{name}</em> got lost in the crowd. Forever.", "<em>{name}</em> was eaten in the bubble tea queue.", "<em>{name}</em> didn't make the last train.", "The werewolves got <em>{name}</em> last night."], "saved": ["Nobody died last night. Phew!", "Someone was chased, but they escaped into the crowd."], "exile": ["<em>{name}</em> is voted out. Go shop online.", "The shoppers have decided. <em>{name}</em> is out.", "<em>{name}</em> is banned from {place}."], "none": ["No one was voted out. Too crowded to decide.", "Cannot agree. No one is out."], "vwin": ["All the werewolves are caught! Merry Christmas, the village wins!"], "wwin": ["The werewolves rule {place} now. The werewolves win!"]}, "office": {"open": ["It's the office Christmas party at {place}. Colleagues keep vanishing. Some of you are werewolves."], "night": ["Lights out at the office.", "Everyone goes home. Night falls.", "Another late night at the office.", "The office goes quiet. Night is here."], "death": ["<em>{name}</em> didn't reply to emails this morning. They're gone.", "<em>{name}</em> was found in the pantry. RIP.", "<em>{name}</em> has left the company. Permanently.", "The werewolves got <em>{name}</em> last night."], "saved": ["Nobody died last night. Good job, team!", "Someone was attacked but survived."], "exile": ["<em>{name}</em> has been let go.", "The team has voted. <em>{name}</em> is out.", "<em>{name}</em> is walked out by security."], "none": ["No decision. Let's take this offline.", "Cannot agree. No one is out."], "vwin": ["All the werewolves are fired. The village wins!"], "wwin": ["The werewolves run the company now. The werewolves win!"]}};
+const QUIPS=['Yes, you at the back too.','No peeking. We can see you peeking.','Snoring is optional but encouraged.','If you are a werewolf, try to act surprised later.','Phones down. The werewolves are not on TikTok.'];
 const SGW=['a sudden thunderstorm','heavy monsoon rain','a sticky thirty-degree night','a rare cool December breeze'];
 const XW=['a howling blizzard','soft, silent snowfall','a glittering frost','the shimmer of the northern lights'];
 const THEMES={
@@ -375,8 +377,8 @@ const THEMES={
 };
 
 const S={n:8,names:[],counts:{wolf:2,seer:1,doctor:1},themeKey:'sg',timerLen:300,voice:false,players:[],view:'setup',showRoles:false,log:[]};
-try{const saved=JSON.parse(localStorage.getItem('ww-setup')||'null');if(saved)Object.assign(S,{n:saved.n||8,names:saved.names||[],timerLen:saved.timerLen??300,themeKey:(!saved.themeKey||saved.themeKey==='random'||saved.themeKey==='xmas')?'sg':saved.themeKey,qrMode:saved.qrMode||'card',linkUrl:saved.linkUrl||'',relayUrl:saved.relayUrl||'',voice:!!saved.voice,voiceName:saved.voiceName||'',rate:saved.rate||0.9})}catch(e){}
-const save=()=>{try{localStorage.setItem('ww-setup',JSON.stringify({n:S.n,names:S.names,timerLen:S.timerLen,themeKey:S.themeKey,qrMode:S.qrMode,linkUrl:S.linkUrl,relayUrl:S.relayUrl,voice:S.voice,voiceName:S.voiceName,rate:S.rate}))}catch(e){}};
+try{const saved=JSON.parse(localStorage.getItem('ww-setup')||'null');if(saved)Object.assign(S,{n:saved.n||8,names:saved.names||[],timerLen:saved.timerLen??300,themeKey:(!saved.themeKey||saved.themeKey==='random'||saved.themeKey==='xmas')?'sg':saved.themeKey,qrMode:saved.qrMode||'card',linkUrl:saved.linkUrl||'',relayUrl:saved.relayUrl||'',voice:!!saved.voice,short:saved.short!==false,voiceName:saved.voiceName||'',rate:saved.rate||0.9})}catch(e){}
+const save=()=>{try{localStorage.setItem('ww-setup',JSON.stringify({n:S.n,names:S.names,timerLen:S.timerLen,themeKey:S.themeKey,qrMode:S.qrMode,linkUrl:S.linkUrl,relayUrl:S.relayUrl,voice:S.voice,short:S.short!==false,voiceName:S.voiceName,rate:S.rate}))}catch(e){}};
 
 /* sky decor */
 {let st='';for(let i=0;i<60;i++)st+=`<circle cx="${Math.random()*800|0}" cy="${Math.random()*170|0}" r="${(Math.random()*1.4+.4).toFixed(1)}" fill="#fff" opacity="${(Math.random()*.6+.3).toFixed(2)}"/>`;$('stars').innerHTML=st;
@@ -411,6 +413,7 @@ $('timerSel').onchange=e=>S.timerLen=+e.target.value;
 $('linkUrl').placeholder=autoUrl;$('linkUrl').value=S.linkUrl||'';$('linkUrl').oninput=e=>{S.linkUrl=e.target.value;save()};
 $('linkNote').textContent=onClaude?'Right now this is the claude.ai link, so phones open Claude. Host this game file on your own website and the QR code will open that instead.':'Using this website\'s own address. Leave blank unless you want a different one.';
 $('qrMode').value=S.qrMode||'card';$('qrMode').onchange=e=>{S.qrMode=e.target.value;save()};
+$('shortSel').value=S.short===false?'0':'1';$('shortSel').onchange=e=>{S.short=e.target.value==='1';save();if($('browse').open)renderBrowse()};
 $('voice').checked=!!S.voice;$('voice').onchange=e=>{S.voice=e.target.checked;save()};
 $('voiceSel').onchange=e=>{S.voiceName=e.target.value;save()};$('rateSel').value=String(S.rate||0.9);$('rateSel').onchange=e=>{S.rate=+e.target.value;save()};
 $('testVoice').onclick=()=>speak(S.themeKey==='sg'?'Okay everyone, gather round. Phones down, lights off. Tonight\'s story is a little bit scary... and a little bit lame. Ready or not, here we go.':'Gather round, everyone. Lights down. Tonight\'s tale is a little bit scary... and a little bit silly. Here we go.');
@@ -418,7 +421,9 @@ $('testVoice').onclick=()=>speak(S.themeKey==='sg'?'Okay everyone, gather round.
 /* ---------- story ---------- */
 const TKEYS=Object.keys(THEMES);
 const ri=a=>Math.random()*a.length|0;
-function setStory(tk,pi,mi,wi,oi){S.tk=tk;S.th=THEMES[TKEYS[tk]];S.pi=pi;S.mi=mi;S.wi=wi;S.oi=oi;S.place=S.th.places[pi];S.moon=MOONS[mi];S.weather=(S.th.weather||WEATHER)[wi];document.body.dataset.xmas=S.th.sg?'2':S.th.xmas?'1':'';S.bag={};S.opening=fillT(S.th.open[oi])}
+function shortPool(key,cat){const th=THEMES[key]||{};return (SHORT[key]&&SHORT[key][cat])||(th.xmas&&!th.sg&&SHORT.xmas[cat])||SHORT.generic[cat]}
+const poolFor=(key,cat,sh)=>sh?shortPool(key,cat):THEMES[key][cat];
+function setStory(tk,pi,mi,wi,oi,sh){if(sh==null)sh=S.short!==false;S.shortStory=!!sh;S.tk=tk;S.th=THEMES[TKEYS[tk]];S.pi=pi;S.mi=mi;S.wi=wi;S.oi=oi;S.place=S.th.places[pi];S.moon=MOONS[mi];S.weather=(S.th.weather||WEATHER)[wi];document.body.dataset.xmas=S.th.sg?'2':S.th.xmas?'1':'';S.bag={};const op=poolFor(TKEYS[tk],'open',sh);S.opening=fillT(op[oi%op.length])}
 function newStory(){
   const pool=S.themeKey==='sg'?TKEYS.filter(k=>THEMES[k].sg):S.themeKey==='xmas'?TKEYS.filter(k=>THEMES[k].xmas&&!THEMES[k].sg):S.themeKey==='random'?TKEYS:[S.themeKey];
   const key=rnd(pool.length>1?pool.filter(k=>k!==S.lastTheme):pool);S.lastTheme=key;
@@ -426,7 +431,7 @@ function newStory(){
 }
 function fillT(t,name){t=t.replace(/\{place\}/g,S.place).replace(/\{moon\}/g,S.moon).replace(/\{weather\}/g,S.weather).replace(/\{name\}/g,esc(name||''));return t.charAt(0).toUpperCase()+t.slice(1)}
 function line(cat,name){
-  if(!S.bag[cat]||!S.bag[cat].length)S.bag[cat]=shuffle(S.th[cat].slice());
+  if(!S.bag[cat]||!S.bag[cat].length)S.bag[cat]=shuffle(poolFor(TKEYS[S.tk],cat,S.shortStory).slice());
   return fillT(S.bag[cat].pop(),name);
 }
 const plain=h=>h.replace(/<[^>]+>/g,'').replace(/&#39;/g,"'").replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
@@ -464,10 +469,11 @@ function vPause(){
   if(vPaused){const rest=vPaused;vPaused=null;VQ.push(...rest);if(!vBusy)vNext(vGen);vUI();return}
   if(!vBusy)return;const rest=[vCur,...VQ].filter(Boolean);vGen++;VQ.length=0;clearTimeout(vT);vBusy=false;vCur=null;try{speechSynthesis.cancel()}catch(e){}vPaused=rest;vUI();
 }
-function vUI(){const active=vBusy||!!vPaused||ctOn,pb=$('pauseBtn'),sb=$('stopBtn'),tg=$('voiceTog');if(!pb)return;
-  pb.disabled=!active;pb.textContent=vPaused?'Resume':'Pause';sb.disabled=!active;tg.textContent='Storyteller: '+(S.voice?'on':'off');tg.setAttribute('aria-pressed',S.voice?'true':'false')}
+function vUI(){const active=vBusy||!!vPaused||ctOn,tg=$('voiceTog');
+  document.querySelectorAll('.vpause').forEach(b=>{b.disabled=!active;b.textContent=vPaused?'Resume':'Pause'});
+  document.querySelectorAll('.vstop').forEach(b=>{b.disabled=!active});if(!tg)return;tg.textContent='Storyteller: '+(S.voice?'on':'off');tg.setAttribute('aria-pressed',S.voice?'true':'false')}
 try{if(window.claude&&typeof claude.use==='function')claude.use('tts').then(t=>{if(t)t.onState(({state})=>{ctOn=state!=='idle';if(state==='idle')vPaused=null;vUI()})}).catch(()=>{})}catch(e){}
-$('pauseBtn').onclick=vPause;$('stopBtn').onclick=vStop;
+document.addEventListener('click',e=>{if(e.target.closest('.vpause'))vPause();else if(e.target.closest('.vstop'))vStop()});
 $('voiceTog').onclick=()=>{S.voice=!S.voice;if(!S.voice)vStop();$('voice').checked=S.voice;save();vUI()};
 function say(html,append){if(S.voice)speak(html,append)}
 function narrate(html,lbl){S.narr=html;S.narrLbl=lbl||'The story';say(html)}
@@ -483,7 +489,7 @@ function renderBrowse(){
   const th=THEMES[$('brSel').value],place=th.places[0],wx=(th.weather||WEATHER)[0];brLines=[];
   const f=t=>{t=t.replace(/\{place\}/g,place).replace(/\{moon\}/g,MOONS[4]).replace(/\{weather\}/g,wx).replace(/\{name\}/g,'Player 3');return t.charAt(0).toUpperCase()+t.slice(1)};
   $('brNav').innerHTML=BR_CATS.map(([c,l])=>`<a href="#br-${c}" data-jump="${c}">${l}</a>`).join('');
-  $('brOut').innerHTML=`<p class="small mute" style="margin:14px 0 0">Places this story can use: ${th.places.map(esc).join(', ')}.</p>`+BR_CATS.map(([c,l])=>`<h4 id="br-${c}">${l}</h4>`+th[c].map(t=>{brLines.push(f(t));return `<div class="ln"><p class="story">${f(t)}</p><button class="say" data-say="${brLines.length-1}">Play</button></div>`}).join('')).join('');
+  $('brOut').innerHTML=`<p class="small mute" style="margin:14px 0 0">Places this story can use: ${th.places.map(esc).join(', ')}.</p>`+BR_CATS.map(([c,l])=>`<h4 id="br-${c}">${l}</h4>`+poolFor($('brSel').value,c,S.short!==false).map(t=>{brLines.push(f(t));return `<div class="ln"><p class="story">${f(t)}</p><button class="say" data-say="${brLines.length-1}">Play</button></div>`}).join('')).join('');
 }
 $('brSel').onchange=renderBrowse;
 $('browse').addEventListener('toggle',()=>{if($('browse').open)renderBrowse()});
@@ -503,7 +509,7 @@ function renderHow(){
    ['goal','The goal',`Welcome to Werewolf! There are ${n} of you playing. ${wolfLine} hidden among you, pretending to be ordinary villagers. Everyone else is on the village team. The village wins by finding and voting out every werewolf. The werewolves win when there are as many werewolves left as villagers.`],
    ['role','Getting your secret role',`Everyone scans the QR code with their phone. Type your name if you like, or leave it blank to get a player number. Then make sure nobody is looking, and tap to see your role. Keep it secret. Don't show your phone, and don't say your role out loud.`],
    ['roles','The roles',null],
-   ['night','The night',`When I say night falls, everyone closes their eyes and gently drums on their knees, so nobody can hear anyone moving. First I wake the Werewolves. They open their eyes, see who the other werewolves are, and silently point at one person to attack. ${c.doctor?'Next I wake the Doctor, who points at one person to protect tonight. They can even pick themselves. ':''}${c.seer?'Then I wake the Seer, who points at one person. I show a thumbs up if that person is a werewolf, and a thumbs down if they are not. ':''}Even if a special role has been eliminated, I still call them, so nobody can work out who they were.`],
+   ['night','The night',`When I say night falls, everyone closes their eyes. First I wake the Werewolves. They open their eyes, see who the other werewolves are, and silently point at one person to attack. ${c.doctor?'Next I wake the Doctor, who points at one person to protect tonight. They can even pick themselves. ':''}${c.seer?'Then I wake the Seer, who points at one person. I show a thumbs up if that person is a werewolf, and a thumbs down if they are not. ':''}Even if a special role has been eliminated, I still call them, so nobody can work out who they were.`],
    ['day','The day',`In the morning, everyone opens their eyes and I tell you what happened: who was killed, or that someone was saved. If you are eliminated, you are out of the game. Stay silent, and don't reveal your role. On the first day, everyone introduces themselves. You don't have to tell the truth! Then you discuss who might be a werewolf. You have ${timer}.`],
    ['vote','Accusing and voting',`To accuse someone, another player has to back the accusation. The accused person then gets 30 seconds to defend themselves. Then everyone votes. If more than half the players vote against them, they are eliminated, and they leave without revealing their role. If no one gets a majority before time runs out, no one is eliminated, and night falls again.`],
    ['win','How to win',`The game keeps going, night and day, until one team wins. The village wins as soon as the last werewolf is voted out. The werewolves win as soon as there are as many werewolves as villagers left. At the end, I reveal everyone's role.`],
@@ -527,7 +533,7 @@ function renderHow(){
 }
 $('howBody').onclick=e=>{const b=e.target.closest('[data-how]');if(b)speak(howTexts[+b.dataset.how])};
 $('howAll').onclick=()=>{speak(howTexts[0]);howTexts.slice(1).forEach(t=>speak(t,true))};
-$('howStop').onclick=()=>vStop();
+
 $('howBtn').onclick=()=>{if(S.view!=='how'){S.prevView=S.view;S.view='how';render()}};
 $('howBack').onclick=()=>{vStop();S.view=S.prevView||'setup';render()};
 /* ---------- deal ---------- */
@@ -617,7 +623,7 @@ function onJoinMsg(d){
     let nm=cleanName(d.name)||`Player ${idx(p)+1}`,base=nm,k=2;while(S.players.some(q=>q.token&&q.name.toLowerCase()===nm.toLowerCase()))nm=`${base} ${k++}`;
     p.token=d.token;p.name=nm;p.got=true;
   }
-  send(p,{t:'role',role:p.role,num:idx(p)+1,of:S.players.length,name:p.name,story:[S.tk,S.pi,S.mi,S.wi,S.oi],pack:packFor(p),status:statusFor(p)});
+  send(p,{t:'role',role:p.role,num:idx(p)+1,of:S.players.length,name:p.name,story:[S.tk,S.pi,S.mi,S.wi,S.oi,S.shortStory?1:0],pack:packFor(p),status:statusFor(p)});
   broadcast();if(S.view==='deal')renderDeal();
 }
 function broadcast(){if(!mq)return;S.players.forEach(p=>{if(p.token)send(p,{t:'status',status:statusFor(p),pack:packFor(p)})})}
@@ -765,6 +771,7 @@ function beginNight(){
 function progressLine(){
   const a=alive().length,t=S.players.length,r=a/t,gone=t-a;
   const pick=arr=>arr[(S.round+t)%arr.length];
+  if(S.shortStory)return a<=3?`Only ${a} players left!`:`${a} players left.`;
   if(a<=3)return pick([`Only ${a} players remain. One wrong move tonight, and it could all be over.`,`Just ${a} are left. This could be the final night.`]);
   if(r<=.45)return pick([`Only ${a} of the ${t} are left now. Every single vote matters.`,`${gone} gone, ${a} remaining. The end is getting close.`]);
   if(r<=.7)return pick([`${a} of the ${t} are still standing, and the empty seats are starting to show.`,`${gone} have fallen so far. ${a} remain, and trust is running thin.`]);
@@ -798,7 +805,7 @@ function renderAction(){
   const a=$('action'),st=S.steps&&S.steps[S.step];let h='';
   if(S.phase==='night'){
     const roleAlive=r=>S.players.some(p=>p.role===r&&p.alive);
-    if(st==='sleep')h=`<p class="instr">Say: "Everyone, close your eyes. Slap your knees softly so no one can hear movement."</p><p class="mute">Wait until every eye is closed. ${esc(rnd(QUIPS))}</p><button class="pri" data-act="next">Everyone's eyes are closed</button>`;
+    if(st==='sleep')h=`<p class="instr">Say: "Everyone, close your eyes."</p><p class="mute">Wait until every eye is closed. ${esc(rnd(QUIPS))}</p><button class="pri" data-act="next">Everyone's eyes are closed</button>`;
     else if(st==='wolf')h=`<p class="instr">Say: "Werewolves, open your eyes. Look at each other. Silently point at your victim."</p><p class="mute small">Tap who they point at, then say "Werewolves, close your eyes."</p>${chips(alive().filter(p=>p.role!=='wolf'))}<button class="pri" data-act="wolf" ${S.sel==null?'disabled':''}>Confirm the werewolves' target</button>`;
     else if(st==='doctor')h=roleAlive('doctor')?`<p class="instr">Say: "Doctor, open your eyes. Point at someone to protect tonight."</p><p class="mute small">They may choose themselves. Then say "Doctor, close your eyes."</p>${chips(alive())}<button class="pri" data-act="doctor" ${S.sel==null?'disabled':''}>Confirm the Doctor's choice</button>`
       :`<p class="instr">Say: "Doctor, open your eyes... Doctor, close your eyes."</p><p class="mute">The Doctor has been eliminated, but call them anyway so nobody can tell. Pause a few seconds.</p><button class="pri" data-act="next">Continue</button>`;
