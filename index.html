@@ -105,8 +105,6 @@ input[type=range]{padding:0;accent-color:var(--acc)}
     <label style="display:block;margin-top:12px"><span class="small mute">What players see after scanning</span><select id="qrMode"><option value="card">Their own role card page (share this page by public link first)</option><option value="text">Plain text of their role (works without sharing)</option></select></label>
     <label style="display:block;margin-top:12px"><span class="small mute">Web address the QR code opens</span><input id="linkUrl" type="url" inputmode="url" placeholder=""></label>
     <p class="small mute" id="linkNote" style="margin:4px 0 0"></p>
-    <label style="display:block;margin-top:12px"><span class="small mute">Relay for players on different networks (optional)</span><input id="relayUrl" type="url" inputmode="url" placeholder="https://yourapp.metered.live/api/v1/turn/credentials?apiKey=..."></label>
-    <p class="small mute" style="margin:4px 0 0" id="relayNote">Without this, phones on mobile data usually still connect, but some mobile networks block it. Paste your free Metered TURN credentials link here so everyone can join from any network.</p>
     <label class="row small" style="margin-top:14px"><input type="checkbox" id="voice" style="width:auto;min-height:0"> Storyteller reads the story and the night calls aloud</label>
     <div class="row" style="margin-top:8px">
       <label style="flex:2 1 240px"><span class="small mute">Storyteller voice</span><select id="voiceSel"><option value="">Best voice on this device</option></select></label>
@@ -410,7 +408,6 @@ $('themeSel').value=S.themeKey;$('timerSel').value=String(S.timerLen);
 const xmasSel=()=>{const t=THEMES[S.themeKey]||{};document.body.dataset.xmas=(S.themeKey==='sg'||t.sg)?'2':(S.themeKey==='xmas'||t.xmas)?'1':''};
 $('themeSel').onchange=e=>{S.themeKey=e.target.value;save();xmasSel()};
 $('timerSel').onchange=e=>S.timerLen=+e.target.value;
-$('relayUrl').value=S.relayUrl||'';$('relayUrl').oninput=e=>{S.relayUrl=e.target.value.trim();save()};
 $('linkUrl').placeholder=autoUrl;$('linkUrl').value=S.linkUrl||'';$('linkUrl').oninput=e=>{S.linkUrl=e.target.value;save()};
 $('linkNote').textContent=onClaude?'Right now this is the claude.ai link, so phones open Claude. Host this game file on your own website and the QR code will open that instead.':'Using this website\'s own address. Leave blank unless you want a different one.';
 $('qrMode').value=S.qrMode||'card';$('qrMode').onchange=e=>{S.qrMode=e.target.value;save()};
@@ -535,7 +532,7 @@ $('howBtn').onclick=()=>{if(S.view!=='how'){S.prevView=S.view;S.view='how';rende
 $('howBack').onclick=()=>{vStop();S.view=S.prevView||'setup';render()};
 /* ---------- deal ---------- */
 function deal(){
-  save();
+  save();const oldTok=(S.players||[]).map(p=>p.token).filter(Boolean);
   const names=Array.from({length:S.n},(_,i)=>`Player ${i+1}`);
   const c=S.counts,deck=[...Array(c.wolf).fill('wolf'),...Array(c.seer).fill('seer'),...Array(c.doctor).fill('doctor')];
   while(deck.length<S.n)deck.push('villager');shuffle(deck);
@@ -543,7 +540,7 @@ function deal(){
   S.hasSeer=c.seer>0;S.hasDoc=c.doctor>0;
   newStory();S.dealOpen=null;S.view='deal';
   if(S.qrMode==='text')S.dealMode='each';else if(!S.dealMode||S.dealMode==='auto')S.dealMode=onClaude?'group':'live';
-  if(S.dealMode==='live'){for(const c of conns.values())try{c.open&&c.send({t:'reset'})}catch(e){}conns.clear();hostStart()}S.log=[];render();
+  if(S.dealMode==='live'){oldTok.forEach(t=>pub(t,{t:'reset'}));hostStart()}S.log=[];render();
 }
 function qrSvg(text,alnum){
   if(typeof qrcode!=='function')return '<p style="color:#222;padding:20px">The QR library could not load. Use "Hold to peek" instead.</p>';
@@ -573,53 +570,57 @@ function dec(h){
     return {role,story:n.slice(0,5),num:n[5],of:n[6],name:f[9],pack:f[10]?f[10].split('\u001f'):[]}}catch(e){return null}
 }
 const qrPayload=p=>S.qrMode==='text'?roleText(p):artUrl()+'#c'+enc(p);
-/* ---------- live link between moderator and phones (PeerJS, WebRTC) ---------- */
-const PEER_OPTS=window.WW_PEER||{debug:0};
-const PEER_JS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-function loadPeer(){return new Promise((res,rej)=>{if(window.Peer)return res();const sc=document.createElement('script');sc.src=PEER_JS;sc.onload=()=>window.Peer?res():rej();sc.onerror=rej;document.head.appendChild(sc)})}
+/* ---------- live link between moderator and phones ----------
+   Everyone connects OUT to a free public MQTT message server over secure websockets,
+   so any mix of Wi-Fi and mobile data works. Every message is AES-GCM encrypted with a
+   key that only travels inside the QR code, so the public server can't read roles. */
+const MQ_JS='https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js';
+const BROKERS=window.WW_MQTT||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const TOPIC='werewolf-moderator-v1';
+function loadMq(){return new Promise((res,rej)=>{if(window.mqtt)return res();const sc=document.createElement('script');sc.src=MQ_JS;sc.onload=()=>window.mqtt?res():rej();sc.onerror=rej;document.head.appendChild(sc)})}
 const rid=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
 const cleanName=v=>String(v||'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,18);
-const okRelay=u=>{try{const x=new URL(u);return x.protocol==='https:'||(x.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname))}catch(e){return false}};
-const BASE_ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
-const iceCache={};
-function getIce(u){
-  if(!u||!okRelay(u))return Promise.resolve({ice:BASE_ICE,relay:false});
-  if(iceCache[u])return iceCache[u];
-  return iceCache[u]=fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
-    const list=(Array.isArray(j)?j:j&&Array.isArray(j.iceServers)?j.iceServers:[]).filter(x=>x&&(typeof x.urls==='string'||Array.isArray(x.urls))).map(x=>({urls:x.urls,username:x.username,credential:x.credential}));
-    if(!list.length)throw 0;return{ice:BASE_ICE.concat(list),relay:true}}).catch(()=>{delete iceCache[u];return{ice:BASE_ICE,relay:false,failed:true}});
-}
-const peerOpts=ice=>Object.assign({},PEER_OPTS,{config:Object.assign({},PEER_OPTS.config||{},{iceServers:ice})});
-let host=null;const conns=new Map();
+const b64e=u8=>btoa(String.fromCharCode(...u8)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=t=>{t=String(t).replace(/-/g,'+').replace(/_/g,'/');t+='='.repeat((4-t.length%4)%4);return Uint8Array.from(atob(t),c=>c.charCodeAt(0))};
+const importKey=k=>crypto.subtle.importKey('raw',b64d(k),'AES-GCM',false,['encrypt','decrypt']);
+async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj))));const o=new Uint8Array(12+ct.length);o.set(iv);o.set(ct,12);return b64e(o)}
+async function unseal(key,txt){const b=b64d(txt);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));return JSON.parse(new TextDecoder().decode(pt))}
+const mqOpts=()=>({clientId:'ww_'+rid(12),clean:true,connectTimeout:8000,keepalive:30,reconnectPeriod:0});
+function mqConnectAny(){return new Promise((res,rej)=>{let i=0;const next=()=>{if(i>=BROKERS.length)return rej(new Error('no server'));
+  let c,done=false;try{c=mqtt.connect(BROKERS[i],mqOpts())}catch(e){i++;return next()}
+  const fail=()=>{if(done)return;done=true;clearTimeout(t);try{c.end(true)}catch(e){}i++;next()};
+  const t=setTimeout(fail,9000);c.once('connect',()=>{if(done)return;done=true;clearTimeout(t);c.options.reconnectPeriod=2000;res({client:c,bi:i})});c.once('error',fail)};next()})}
+let mq=null,hkey=null;
 function hostStart(){
-  if(host){S.live=host.open?'ready':'loading';return}
-  S.live='loading';
-  Promise.all([loadPeer(),getIce(S.relayUrl)]).then(([,r])=>{
-    S.relayOn=r.relay;S.relayFail=!!r.failed;
-    const id='ww-'+rid(8);host=new Peer(id,peerOpts(r.ice));S.gameId=id;
-    host.on('open',()=>{S.live='ready';if(S.view==='deal')renderDeal()});
-    host.on('error',e=>{if(host&&!host.open){host.destroy();host=null;S.live='error';S.liveErr=e&&e.type||'error';if(S.view==='deal')renderDeal()}});
-    host.on('disconnected',()=>{try{host.reconnect()}catch(e){}});
-    host.on('connection',c=>{c.on('data',d=>onJoinMsg(c,d));c.on('close',()=>{for(const[k,v]of conns)if(v===c)conns.delete(k)})});
-  }).catch(()=>{S.live='error';S.liveErr='library';if(S.view==='deal')renderDeal()});
+  if(mq){S.live='ready';return}
+  if(!(window.crypto&&crypto.subtle)){S.live='error';S.liveErr='open the game from its https:// address';return}
+  S.live='loading';S.gameId=rid(10);S.gkey=b64e(crypto.getRandomValues(new Uint8Array(16)));
+  Promise.all([loadMq(),importKey(S.gkey)]).then(([,k])=>{hkey=k;return mqConnectAny()}).then(({client,bi})=>{
+    mq=client;S.bi=bi;const inbox=`${TOPIC}/${S.gameId}/h`;
+    client.subscribe(inbox,{qos:1});
+    client.on('message',(t,buf)=>{if(t===inbox)unseal(hkey,buf.toString()).then(onJoinMsg).catch(()=>{})});
+    client.on('offline',()=>{S.liveOff=true;if(S.view==='deal')renderDeal()});
+    client.on('connect',()=>{S.liveOff=false;if(S.view==='deal')renderDeal();broadcast()});
+    S.live='ready';if(S.view==='deal')renderDeal();
+  }).catch(()=>{mq=null;S.live='error';S.liveErr='could not reach the game server';if(S.view==='deal')renderDeal()});
 }
+function pub(token,msg){if(!mq||!hkey||!token)return;seal(hkey,msg).then(x=>mq.publish(`${TOPIC}/${S.gameId}/p/${token}`,x,{qos:1})).catch(()=>{})}
 function statusFor(p){return{phase:S.view==='deal'?'lobby':S.view==='end'?'end':S.phase,round:S.round||0,alive:p.alive,winner:S.winner||null}}
 const packFor=p=>p.role==='wolf'?S.players.filter(q=>q!==p&&q.role==='wolf'&&q.token).map(q=>q.name):[];
-function send(p,msg){const c=conns.get(p.token);if(c&&c.open)try{c.send(msg)}catch(e){}}
-function onJoinMsg(c,d){
-  if(!d||typeof d!=='object'||d.t!=='join'||typeof d.token!=='string'||d.token.length>40)return;
+function send(p,msg){pub(p.token,msg)}
+function onJoinMsg(d){
+  if(!d||typeof d!=='object'||d.t!=='join'||typeof d.token!=='string'||!/^[a-z0-9]{8,40}$/.test(d.token))return;
   let p=S.players.find(q=>q.token===d.token);
   if(!p){
-    if(S.view!=='deal'||S.dealMode!=='live'){c.send({t:'closed'});return}
-    p=S.players.find(q=>!q.token);if(!p){c.send({t:'full'});return}
+    if(S.view!=='deal'||S.dealMode!=='live'){pub(d.token,{t:'closed'});return}
+    p=S.players.find(q=>!q.token);if(!p){pub(d.token,{t:'full'});return}
     let nm=cleanName(d.name)||`Player ${idx(p)+1}`,base=nm,k=2;while(S.players.some(q=>q.token&&q.name.toLowerCase()===nm.toLowerCase()))nm=`${base} ${k++}`;
     p.token=d.token;p.name=nm;p.got=true;
   }
-  conns.set(p.token,c);
   send(p,{t:'role',role:p.role,num:idx(p)+1,of:S.players.length,name:p.name,story:[S.tk,S.pi,S.mi,S.wi,S.oi],pack:packFor(p),status:statusFor(p)});
   broadcast();if(S.view==='deal')renderDeal();
 }
-function broadcast(){if(!host)return;S.players.forEach(p=>{if(p.token)send(p,{t:'status',status:statusFor(p),pack:packFor(p)})})}
+function broadcast(){if(!mq)return;S.players.forEach(p=>{if(p.token)send(p,{t:'status',status:statusFor(p),pack:packFor(p)})})}
 
 function renderDeal(){
   const dc=$('dealCard'),N=S.players.length,got=S.players.filter(p=>p.got).length;
@@ -630,7 +631,7 @@ function renderDeal(){
     $('next').onclick=()=>{p.got=true;S.dealOpen=null;renderDeal()};return}
   if(S.dealMode==='live'){
     const joined=S.players.filter(p=>p.token),ok=S.live==='ready';
-    const qr=ok?`<div class="qr" aria-label="QR code for everyone">${qrSvg(artUrl()+'#j-'+S.gameId+(S.relayOn?'~'+encodeURIComponent(S.relayUrl):''))}</div>${S.relayOn?'<p class="small mute">Relay on: players can join from any network.</p>':S.relayFail?'<p class="small warn">The relay link didn\'t work, so this game is running without it. Check the link in setup.</p>':''}`:
+    const qr=ok?`<div class="qr" aria-label="QR code for everyone">${qrSvg(artUrl()+'#j-'+S.gameId+'.'+S.gkey+'.'+S.bi)}</div>${S.liveOff?'<p class="small warn">This screen lost its internet connection. Reconnecting…</p>':'<p class="small mute">Works on any Wi-Fi or mobile data.</p>'}`:
       S.live==='error'?`<p class="warn">Couldn't open the live link (${esc(S.liveErr)}). Check this device is online, then try again, or use a backup below.</p><button id="retry">Try again</button>`:
       `<p class="mute" style="padding:60px 0">Opening the game room…</p>`;
     dc.innerHTML=`<h2 style="font-size:clamp(30px,6vw,40px)">Everyone, scan this code</h2><p class="mute">All at once. Type your name on your phone and your secret role appears. Keep this screen open.</p>${qr}
@@ -678,37 +679,38 @@ const EMB={
   villager:'<circle cx="66" cy="66" r="62" fill="#2c2416"/><path d="M28 64 L66 30 L104 64 V104 H28Z" fill="#c9a96a"/><rect x="56" y="74" width="20" height="30" fill="#2c2416"/><rect x="38" y="66" width="12" height="12" fill="#f6c75a"/><rect x="82" y="66" width="12" height="12" fill="#f6c75a"/>'
 };
 let J=null;
-function renderJoin(gid,relay){
-  if(!/^ww-[a-z0-9]{4,20}$/.test(gid)){renderPlayer(null);return}
+function renderJoin(gid,k,bi){
+  bi=+bi;
+  if(!/^[a-z0-9]{6,20}$/.test(gid||'')||!/^[A-Za-z0-9_-]{16,30}$/.test(k||'')||!(bi>=0&&bi<BROKERS.length)){renderPlayer(null);return}
   if(J&&J.gid===gid)return;
   const key='ww-me-'+gid;let me=null;try{me=JSON.parse(localStorage.getItem(key)||'null')}catch(e){}
-  J={gid,key,me,relay:relay||'',peer:null,conn:null,timer:null};
+  J={gid,k,bi,key,me,client:null,ck:null,timer:null,role:null};
   $('phaseTitle').textContent='Werewolf';$('storyTitle').textContent='Joining the game';$('pStory').textContent='Your story appears once you join.';
   if(me&&me.token)return joinConnect();
   const pc=$('pCard');
   pc.innerHTML=`<h2 style="font-size:clamp(30px,7vw,42px)">Ready for your role?</h2><p class="mute">Add your name if you like, or leave it blank and you'll get a player number.</p><form id="jf"><input id="jn" maxlength="18" autocomplete="nickname" placeholder="Name (optional)" aria-label="Your name, optional" style="text-align:center;font-size:20px"><button class="pri" style="width:100%;margin-top:12px;font-size:18px;min-height:56px">Get my secret role</button></form>`;
-  
   $('jf').onsubmit=e=>{e.preventDefault();const n=cleanName($('jn').value);
     J.me={name:n,token:rid(16)};try{localStorage.setItem(J.key,JSON.stringify(J.me))}catch(x){}joinConnect()};
 }
 function joinStatus(t){const b=$('pStatus');b.hidden=!t;b.textContent=t||''}
+function sendJoin(){if(J.client&&J.ck)seal(J.ck,{t:'join',token:J.me.token,name:J.me.name}).then(x=>J.client.publish(`${TOPIC}/${J.gid}/h`,x,{qos:1})).catch(()=>{})}
 function joinConnect(){
   if(!J.role)$('pCard').innerHTML=`<p class="mute" style="padding:40px 0">Finding the moderator's screen…</p>`;
-  clearTimeout(J.timer);
-  J.timer=setTimeout(()=>{if(J.conn&&J.conn.open)return;joinFail()},15000);
-  Promise.all([loadPeer(),getIce(J.relay)]).then(([,r])=>{
-    const old=J.peer;J.conn=null;J.peer=null;if(old)try{old.destroy()}catch(e){}
-    const peer=new Peer(peerOpts(r.ice));J.peer=peer;
-    peer.on('open',()=>{const c=peer.connect(J.gid,{reliable:true});J.conn=c;
-      c.on('open',()=>c.send({t:'join',token:J.me.token,name:J.me.name}));
-      c.on('data',onPhoneMsg);
-      c.on('close',()=>{if(J.conn!==c)return;J.conn=null;if(J.role)joinStatus('Lost touch with the moderator. Reconnecting…');setTimeout(joinConnect,3000)})});
-    peer.on('error',e=>{if(J.peer!==peer)return;if(e&&e.type==='peer-unavailable')joinFail('The moderator\'s screen isn\'t open, or this game has ended.');else if(!(J.conn&&J.conn.open))joinFail()});
+  clearTimeout(J.timer);J.timer=setTimeout(()=>{if(!J.role)joinFail()},20000);
+  if(J.client){if(J.client.connected)sendJoin();return}
+  if(!(window.crypto&&crypto.subtle)){joinFail('Open the link from the QR code exactly as it is (it must start with https://).');return}
+  Promise.all([loadMq(),importKey(J.k)]).then(([,key])=>{
+    J.ck=key;const o=mqOpts();o.reconnectPeriod=2000;const c=mqtt.connect(BROKERS[J.bi],o);J.client=c;
+    const inbox=`${TOPIC}/${J.gid}/p/${J.me.token}`;
+    c.on('connect',()=>{c.subscribe(inbox,{qos:1},()=>sendJoin())});
+    c.on('message',(t,buf)=>{if(t===inbox)unseal(J.ck,buf.toString()).then(onPhoneMsg).catch(()=>{})});
+    c.on('offline',()=>{if(J.role)joinStatus('Lost connection. Reconnecting… Your role is still below.')});
+    c.on('error',()=>{});
   }).catch(()=>joinFail('Could not load the game. Check your internet connection.'));
 }
 function joinFail(msg){
   clearTimeout(J.timer);if(J.role){joinStatus('Lost touch with the moderator. Your role is still below.');return}
-  $('pCard').innerHTML=`<h2 style="font-size:30px">Can't reach the moderator</h2><p class="mute">${esc(msg||'Make sure the moderator\'s screen is still open on the scan page. If you are on mobile data, try Wi-Fi, or ask the moderator to turn on the relay in setup.')}</p><button class="pri" id="jr">Try again</button>`;
+  $('pCard').innerHTML=`<h2 style="font-size:30px">Can't reach the moderator</h2><p class="mute">${esc(msg||'Make sure the moderator\'s screen is still open on the scan page and online, then try again.')}</p><button class="pri" id="jr">Try again</button>`;
   $('jr').onclick=joinConnect;
 }
 function onPhoneMsg(d){
@@ -845,7 +847,7 @@ function render(){
   const ph=v==='game'?S.phase:v==='end'?(S.winner==='village'?'day':'night'):'night';document.body.dataset.phase=ph;
   $('howBtn').hidden=v==='player'||v==='how';
   if(v==='how'){$('pill').textContent='How to play';$('phaseTitle').textContent='How to play';$('storyTitle').textContent='Read this out before the first night';renderHow();window.scrollTo({top:0,behavior:'smooth'});return}
-  if(v==='player'){$('pill').textContent='Your secret role';if(location.hash.startsWith('#j-')){const [g,r]=location.hash.slice(3).split('~');let rl='';try{rl=r?decodeURIComponent(r):''}catch(e){}renderJoin(g,okRelay(rl)?rl:'')}else renderPlayer(dec(location.hash.slice(2)));return}
+  if(v==='player'){$('pill').textContent='Your secret role';if(location.hash.startsWith('#j-')){const [g,k,b]=location.hash.slice(3).split('.');renderJoin(g,k,b)}else renderPlayer(dec(location.hash.slice(2)));return}
   if(v==='setup'){xmasSel();$('pill').textContent='Setup';$('phaseTitle').textContent=S.themeKey==='sg'?'A Singapore Christmas':S.themeKey==='xmas'?'A Christmas tale':'A new tale';$('storyTitle').textContent='Gather between 3 and 20 players';renderSetup()}
   if(v==='deal'){$('pill').textContent='Dealing roles';$('phaseTitle').textContent=S.th.title;$('storyTitle').textContent='Set in '+S.place;renderDeal()}
   if(v==='game'){const t=(S.phase==='night'?'Night ':'Day ')+S.round;$('pill').textContent=t;$('phaseTitle').textContent=S.phase==='night'?'Night '+S.round:'Day '+S.round;$('storyTitle').textContent=S.th.title;
