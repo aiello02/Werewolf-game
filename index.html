@@ -343,7 +343,17 @@ const THEMES={
   exile:["The team has voted. <em>{name}</em> is walked out by security, carrying their things in a cardboard box, just like in the movies.", "<em>{name}</em> has been let go. HR says it was a mutual decision. It was not a mutual decision."],
   none:["The meeting overruns, nobody decides anything, and someone says 'let's take this offline'. No one is voted out.", "Everyone agrees to revisit this next quarter. No one is voted out."],
   vwin:["The last werewolf has been fired. The party starts again, the lucky draw is redone, and somebody finally wins the fridge. Happy holidays, from management."],
-  wwin:["When the cleaner comes in on Boxing Day, {place} is empty. All that's left is one ten-dollar secret Santa gift. It's a mug."]}
+  wwin:["When the cleaner comes in on Boxing Day, {place} is empty. All that's left is one ten-dollar secret Santa gift. It's a mug."]},
+ classic:{std:true,title:"The Village of Millbrook",
+  places:["Millbrook", "Oakridge", "Willowdale"],
+  open:["Welcome to the quiet village of {place}. For years, life here has been peaceful: farmers in the fields, children in the square, lanterns in the windows. But lately, villagers have been disappearing in the night, and strange howls echo from the forest. Now the villagers know the truth. Werewolves are hiding among them, disguised as friends and neighbours. Tonight, under {moon}, the village must survive... and find the wolves before it is too late.", "In the village of {place}, everyone knows everyone. That is what makes this so frightening. Somewhere among these familiar faces, werewolves are waiting for the sun to go down. The villagers must work together to find them, before there is no one left."],
+  night:["Night falls over {place}. The villagers close their shutters and go to sleep.", "The sun sets behind the hills, and darkness spreads across {place}. Everyone goes to bed, hoping to wake up in the morning.", "{weather} drifts through the empty streets as the village falls asleep.", "The last candle goes out in {place}. The night is quiet. Too quiet.", "The villagers say goodnight to one another, each wondering if it will be the last time.", "Night comes again. Doors are locked, and the village holds its breath.", "Under {moon}, the forest stirs. The werewolves are restless tonight.", "Another night begins. Every creak of the floorboards makes someone jump.", "The church bell rings midnight across {place}. Somewhere in the dark, footsteps pad softly between the houses.", "Darkness settles over {place} once more. Not everyone will see the morning."],
+  death:["As the sun rises, the villagers gather in the square. One person is missing. <em>{name}</em> was killed during the night.", "Morning comes to {place}, but not for everyone. <em>{name}</em> has been found dead. The werewolves have struck again.", "A scream breaks the morning silence. <em>{name}</em> did not survive the night.", "The villagers wake to terrible news: <em>{name}</em> was taken by the werewolves while the village slept.", "<em>{name}</em>'s door is found broken open at dawn. They are gone, and the village mourns.", "When the rooster crows, one house stays silent. <em>{name}</em> has fallen to the werewolves.", "Claw marks lead from the forest to <em>{name}</em>'s home. Sadly, <em>{name}</em> is no more.", "The morning bell tolls for <em>{name}</em>, who was killed in the night.", "Dawn reveals another loss. <em>{name}</em> was found at the edge of the woods.", "The village counts its people at sunrise, and comes up one short. <em>{name}</em> is dead."],
+  saved:["The sun rises, and the villagers count heads. Everyone is here! The werewolves attacked, but someone was saved.", "Last night the werewolves came hunting, but their victim survived. Someone in this village is protecting the others.", "A howl echoed through the night, but this morning no one is missing. The village breathes a sigh of relief.", "Morning comes, and for once there is good news: nobody died last night.", "The werewolves found their target, but the target lived to see the sunrise.", "Everyone wakes up safe. The wolves stayed hungry, and they will be angrier tonight."],
+  exile:["The village has made its decision. <em>{name}</em> is banished from {place} forever.", "With heavy hearts, the villagers cast out <em>{name}</em>. Only time will tell if they chose correctly.", "The votes are counted. <em>{name}</em> must leave the village.", "<em>{name}</em> is led to the village gates and sent away into the night.", "The village has spoken, and <em>{name}</em> is eliminated. Werewolf or innocent villager? Nobody will know until the end.", "<em>{name}</em> pleads their case, but the village has decided. They are gone.", "The crowd points at <em>{name}</em>. The decision is final.", "By majority vote, <em>{name}</em> is out. The village hopes it made the right choice."],
+  none:["The village argues until sunset, but no one can agree. Nobody is eliminated today.", "The votes are split, and no decision is made. Night falls on a divided village.", "Suspicion fills the square, but no one is voted out.", "Time runs out before the village can decide. Everyone goes home, unsure who to trust.", "No majority is reached. Somewhere, a werewolf is smiling."],
+  vwin:["The last werewolf has been found! Peace returns to {place}, and the villagers can finally sleep without fear. The village wins!", "With the final werewolf defeated, the sun rises over a safe and happy {place}. The villagers have won!"],
+  wwin:["The werewolves now equal the villagers. With nobody left to stop them, they take over {place}. The werewolves win!", "As night falls one final time, the werewolves reveal themselves. {place} belongs to them now. The werewolves win!"]}
 };
 
 const S={n:8,names:[],counts:{wolf:2,seer:1,doctor:1},themeKey:'sg',timerLen:300,voice:false,players:[],view:'setup',showRoles:false,log:[]};
@@ -375,7 +385,7 @@ function renderRoles(){
 $('roleSteps').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;S.counts[b.dataset.k]+= +b.dataset.d;renderRoles()};
 $('n').oninput=e=>{S.n=+e.target.value;S.counts=auto(S.n);renderSetup()};
 $('auto').onclick=()=>{S.counts=auto(S.n);renderRoles()};
-$('themeSel').innerHTML='<option value="sg">Singapore Christmas tales (random each game)</option><option value="xmas">Snowy Christmas tales (random each game)</option><option value="random">Any tale (random each game)</option>'+Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.title}</option>`).join('');
+$('themeSel').innerHTML='<option value="sg">Singapore Christmas tales (random each game)</option><option value="classic">Classic village (standard storytelling)</option><option value="xmas">Snowy Christmas tales (random each game)</option><option value="random">Any tale (random each game)</option>'+Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.title}</option>`).join('');
 $('themeSel').value=S.themeKey;$('timerSel').value=String(S.timerLen);
 const xmasSel=()=>{const t=THEMES[S.themeKey]||{};document.body.dataset.xmas=(S.themeKey==='sg'||t.sg)?'2':(S.themeKey==='xmas'||t.xmas)?'1':''};
 $('themeSel').onchange=e=>{S.themeKey=e.target.value;save();xmasSel()};
@@ -449,7 +459,7 @@ function log(t){S.log.push(`${S.phase==='day'?'Day':'Night'} ${S.round}: ${t}`)}
 
 const BR_CATS=[['open','Opening'],['night','Nightfall'],['death','Someone is killed'],['saved','Someone is saved'],['exile','Voted out'],['none','No one voted out'],['vwin','The village wins'],['wwin','The werewolves win']];
 let brLines=[];
-$('brSel').innerHTML=[['sg','Singapore Christmas'],['xmas','Snowy Christmas'],['spooky','Spooky classics']].map(([g,l])=>`<optgroup label="${l}">${TKEYS.filter(k=>g==='sg'?THEMES[k].sg:g==='xmas'?THEMES[k].xmas&&!THEMES[k].sg:!THEMES[k].xmas).map(k=>`<option value="${k}">${esc(THEMES[k].title)}</option>`).join('')}</optgroup>`).join('');
+$('brSel').innerHTML=[['std','Standard'],['sg','Singapore Christmas'],['xmas','Snowy Christmas'],['spooky','Spooky classics']].map(([g,l])=>`<optgroup label="${l}">${TKEYS.filter(k=>g==='std'?THEMES[k].std:g==='sg'?THEMES[k].sg:g==='xmas'?THEMES[k].xmas&&!THEMES[k].sg:!THEMES[k].xmas&&!THEMES[k].std).map(k=>`<option value="${k}">${esc(THEMES[k].title)}</option>`).join('')}</optgroup>`).join('');
 $('brSel').value=THEMES[S.themeKey]?S.themeKey:TKEYS.find(k=>THEMES[k].sg);
 function renderBrowse(){
   const th=THEMES[$('brSel').value],place=th.places[0],wx=(th.weather||WEATHER)[0];brLines=[];
@@ -675,7 +685,15 @@ function startGame(){
 }
 function beginNight(){
   S.phase='night';S.steps=['sleep','wolf',...(S.hasDoc?['doctor']:[]),...(S.hasSeer?['seer']:[]),'dawn'];S.step=0;S.night={};S.sel=null;S.seerShown=false;stopTimer();
-  const t=(S.round===1?S.opening+' ':'')+line('night');narrate(t,'Nightfall');render();
+  const t=(S.round===1?S.opening+' ':'')+line('night')+(S.round>1?' '+progressLine():'');narrate(t,'Night '+S.round);render();
+}
+function progressLine(){
+  const a=alive().length,t=S.players.length,r=a/t,gone=t-a;
+  const pick=arr=>arr[(S.round+t)%arr.length];
+  if(a<=3)return pick([`Only ${a} players remain. One wrong move tonight, and it could all be over.`,`Just ${a} are left. This could be the final night.`]);
+  if(r<=.45)return pick([`Only ${a} of the ${t} are left now. Every single vote matters.`,`${gone} gone, ${a} remaining. The end is getting close.`]);
+  if(r<=.7)return pick([`${a} of the ${t} are still standing, and the empty seats are starting to show.`,`${gone} have fallen so far. ${a} remain, and trust is running thin.`]);
+  return pick([`${a} of the ${t} are still here. The hunt has only just begun.`,`So far ${gone===1?'one has':gone+' have'} fallen. ${a} remain.`]);
 }
 function nextStep(){S.step++;S.sel=null;S.seerShown=false;render()}
 function toDay(){
