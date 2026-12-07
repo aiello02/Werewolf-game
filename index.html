@@ -105,6 +105,8 @@ input[type=range]{padding:0;accent-color:var(--acc)}
     <label style="display:block;margin-top:12px"><span class="small mute">What players see after scanning</span><select id="qrMode"><option value="card">Their own role card page (share this page by public link first)</option><option value="text">Plain text of their role (works without sharing)</option></select></label>
     <label style="display:block;margin-top:12px"><span class="small mute">Web address the QR code opens</span><input id="linkUrl" type="url" inputmode="url" placeholder=""></label>
     <p class="small mute" id="linkNote" style="margin:4px 0 0"></p>
+    <label style="display:block;margin-top:12px"><span class="small mute">Relay for players on different networks (optional)</span><input id="relayUrl" type="url" inputmode="url" placeholder="https://yourapp.metered.live/api/v1/turn/credentials?apiKey=..."></label>
+    <p class="small mute" style="margin:4px 0 0" id="relayNote">Without this, phones on mobile data usually still connect, but some mobile networks block it. Paste your free Metered TURN credentials link here so everyone can join from any network.</p>
     <label class="row small" style="margin-top:14px"><input type="checkbox" id="voice" style="width:auto;min-height:0"> Storyteller reads the story and the night calls aloud</label>
     <div class="row" style="margin-top:8px">
       <label style="flex:2 1 240px"><span class="small mute">Storyteller voice</span><select id="voiceSel"><option value="">Best voice on this device</option></select></label>
@@ -375,8 +377,8 @@ const THEMES={
 };
 
 const S={n:8,names:[],counts:{wolf:2,seer:1,doctor:1},themeKey:'sg',timerLen:300,voice:false,players:[],view:'setup',showRoles:false,log:[]};
-try{const saved=JSON.parse(localStorage.getItem('ww-setup')||'null');if(saved)Object.assign(S,{n:saved.n||8,names:saved.names||[],timerLen:saved.timerLen??300,themeKey:(!saved.themeKey||saved.themeKey==='random'||saved.themeKey==='xmas')?'sg':saved.themeKey,qrMode:saved.qrMode||'card',linkUrl:saved.linkUrl||'',voice:!!saved.voice,voiceName:saved.voiceName||'',rate:saved.rate||0.9})}catch(e){}
-const save=()=>{try{localStorage.setItem('ww-setup',JSON.stringify({n:S.n,names:S.names,timerLen:S.timerLen,themeKey:S.themeKey,qrMode:S.qrMode,linkUrl:S.linkUrl,voice:S.voice,voiceName:S.voiceName,rate:S.rate}))}catch(e){}};
+try{const saved=JSON.parse(localStorage.getItem('ww-setup')||'null');if(saved)Object.assign(S,{n:saved.n||8,names:saved.names||[],timerLen:saved.timerLen??300,themeKey:(!saved.themeKey||saved.themeKey==='random'||saved.themeKey==='xmas')?'sg':saved.themeKey,qrMode:saved.qrMode||'card',linkUrl:saved.linkUrl||'',relayUrl:saved.relayUrl||'',voice:!!saved.voice,voiceName:saved.voiceName||'',rate:saved.rate||0.9})}catch(e){}
+const save=()=>{try{localStorage.setItem('ww-setup',JSON.stringify({n:S.n,names:S.names,timerLen:S.timerLen,themeKey:S.themeKey,qrMode:S.qrMode,linkUrl:S.linkUrl,relayUrl:S.relayUrl,voice:S.voice,voiceName:S.voiceName,rate:S.rate}))}catch(e){}};
 
 /* sky decor */
 {let st='';for(let i=0;i<60;i++)st+=`<circle cx="${Math.random()*800|0}" cy="${Math.random()*170|0}" r="${(Math.random()*1.4+.4).toFixed(1)}" fill="#fff" opacity="${(Math.random()*.6+.3).toFixed(2)}"/>`;$('stars').innerHTML=st;
@@ -408,6 +410,7 @@ $('themeSel').value=S.themeKey;$('timerSel').value=String(S.timerLen);
 const xmasSel=()=>{const t=THEMES[S.themeKey]||{};document.body.dataset.xmas=(S.themeKey==='sg'||t.sg)?'2':(S.themeKey==='xmas'||t.xmas)?'1':''};
 $('themeSel').onchange=e=>{S.themeKey=e.target.value;save();xmasSel()};
 $('timerSel').onchange=e=>S.timerLen=+e.target.value;
+$('relayUrl').value=S.relayUrl||'';$('relayUrl').oninput=e=>{S.relayUrl=e.target.value.trim();save()};
 $('linkUrl').placeholder=autoUrl;$('linkUrl').value=S.linkUrl||'';$('linkUrl').oninput=e=>{S.linkUrl=e.target.value;save()};
 $('linkNote').textContent=onClaude?'Right now this is the claude.ai link, so phones open Claude. Host this game file on your own website and the QR code will open that instead.':'Using this website\'s own address. Leave blank unless you want a different one.';
 $('qrMode').value=S.qrMode||'card';$('qrMode').onchange=e=>{S.qrMode=e.target.value;save()};
@@ -576,12 +579,24 @@ const PEER_JS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 function loadPeer(){return new Promise((res,rej)=>{if(window.Peer)return res();const sc=document.createElement('script');sc.src=PEER_JS;sc.onload=()=>window.Peer?res():rej();sc.onerror=rej;document.head.appendChild(sc)})}
 const rid=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
 const cleanName=v=>String(v||'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,18);
+const okRelay=u=>{try{const x=new URL(u);return x.protocol==='https:'||(x.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname))}catch(e){return false}};
+const BASE_ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
+const iceCache={};
+function getIce(u){
+  if(!u||!okRelay(u))return Promise.resolve({ice:BASE_ICE,relay:false});
+  if(iceCache[u])return iceCache[u];
+  return iceCache[u]=fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
+    const list=(Array.isArray(j)?j:j&&Array.isArray(j.iceServers)?j.iceServers:[]).filter(x=>x&&(typeof x.urls==='string'||Array.isArray(x.urls))).map(x=>({urls:x.urls,username:x.username,credential:x.credential}));
+    if(!list.length)throw 0;return{ice:BASE_ICE.concat(list),relay:true}}).catch(()=>{delete iceCache[u];return{ice:BASE_ICE,relay:false,failed:true}});
+}
+const peerOpts=ice=>Object.assign({},PEER_OPTS,{config:Object.assign({},PEER_OPTS.config||{},{iceServers:ice})});
 let host=null;const conns=new Map();
 function hostStart(){
   if(host){S.live=host.open?'ready':'loading';return}
   S.live='loading';
-  loadPeer().then(()=>{
-    const id='ww-'+rid(8);host=new Peer(id,PEER_OPTS);S.gameId=id;
+  Promise.all([loadPeer(),getIce(S.relayUrl)]).then(([,r])=>{
+    S.relayOn=r.relay;S.relayFail=!!r.failed;
+    const id='ww-'+rid(8);host=new Peer(id,peerOpts(r.ice));S.gameId=id;
     host.on('open',()=>{S.live='ready';if(S.view==='deal')renderDeal()});
     host.on('error',e=>{if(host&&!host.open){host.destroy();host=null;S.live='error';S.liveErr=e&&e.type||'error';if(S.view==='deal')renderDeal()}});
     host.on('disconnected',()=>{try{host.reconnect()}catch(e){}});
@@ -615,7 +630,7 @@ function renderDeal(){
     $('next').onclick=()=>{p.got=true;S.dealOpen=null;renderDeal()};return}
   if(S.dealMode==='live'){
     const joined=S.players.filter(p=>p.token),ok=S.live==='ready';
-    const qr=ok?`<div class="qr" aria-label="QR code for everyone">${qrSvg(artUrl()+'#j-'+S.gameId)}</div>`:
+    const qr=ok?`<div class="qr" aria-label="QR code for everyone">${qrSvg(artUrl()+'#j-'+S.gameId+(S.relayOn?'~'+encodeURIComponent(S.relayUrl):''))}</div>${S.relayOn?'<p class="small mute">Relay on: players can join from any network.</p>':S.relayFail?'<p class="small warn">The relay link didn\'t work, so this game is running without it. Check the link in setup.</p>':''}`:
       S.live==='error'?`<p class="warn">Couldn't open the live link (${esc(S.liveErr)}). Check this device is online, then try again, or use a backup below.</p><button id="retry">Try again</button>`:
       `<p class="mute" style="padding:60px 0">Opening the game room…</p>`;
     dc.innerHTML=`<h2 style="font-size:clamp(30px,6vw,40px)">Everyone, scan this code</h2><p class="mute">All at once. Type your name on your phone and your secret role appears. Keep this screen open.</p>${qr}
@@ -663,11 +678,11 @@ const EMB={
   villager:'<circle cx="66" cy="66" r="62" fill="#2c2416"/><path d="M28 64 L66 30 L104 64 V104 H28Z" fill="#c9a96a"/><rect x="56" y="74" width="20" height="30" fill="#2c2416"/><rect x="38" y="66" width="12" height="12" fill="#f6c75a"/><rect x="82" y="66" width="12" height="12" fill="#f6c75a"/>'
 };
 let J=null;
-function renderJoin(gid){
+function renderJoin(gid,relay){
   if(!/^ww-[a-z0-9]{4,20}$/.test(gid)){renderPlayer(null);return}
   if(J&&J.gid===gid)return;
   const key='ww-me-'+gid;let me=null;try{me=JSON.parse(localStorage.getItem(key)||'null')}catch(e){}
-  J={gid,key,me,peer:null,conn:null,timer:null};
+  J={gid,key,me,relay:relay||'',peer:null,conn:null,timer:null};
   $('phaseTitle').textContent='Werewolf';$('storyTitle').textContent='Joining the game';$('pStory').textContent='Your story appears once you join.';
   if(me&&me.token)return joinConnect();
   const pc=$('pCard');
@@ -681,9 +696,9 @@ function joinConnect(){
   if(!J.role)$('pCard').innerHTML=`<p class="mute" style="padding:40px 0">Finding the moderator's screen…</p>`;
   clearTimeout(J.timer);
   J.timer=setTimeout(()=>{if(J.conn&&J.conn.open)return;joinFail()},15000);
-  loadPeer().then(()=>{
+  Promise.all([loadPeer(),getIce(J.relay)]).then(([,r])=>{
     const old=J.peer;J.conn=null;J.peer=null;if(old)try{old.destroy()}catch(e){}
-    const peer=new Peer(PEER_OPTS);J.peer=peer;
+    const peer=new Peer(peerOpts(r.ice));J.peer=peer;
     peer.on('open',()=>{const c=peer.connect(J.gid,{reliable:true});J.conn=c;
       c.on('open',()=>c.send({t:'join',token:J.me.token,name:J.me.name}));
       c.on('data',onPhoneMsg);
@@ -693,7 +708,7 @@ function joinConnect(){
 }
 function joinFail(msg){
   clearTimeout(J.timer);if(J.role){joinStatus('Lost touch with the moderator. Your role is still below.');return}
-  $('pCard').innerHTML=`<h2 style="font-size:30px">Can't reach the moderator</h2><p class="mute">${esc(msg||'Make sure the moderator\'s screen is open on the scan page, and that you are on the same Wi-Fi if possible.')}</p><button class="pri" id="jr">Try again</button>`;
+  $('pCard').innerHTML=`<h2 style="font-size:30px">Can't reach the moderator</h2><p class="mute">${esc(msg||'Make sure the moderator\'s screen is still open on the scan page. If you are on mobile data, try Wi-Fi, or ask the moderator to turn on the relay in setup.')}</p><button class="pri" id="jr">Try again</button>`;
   $('jr').onclick=joinConnect;
 }
 function onPhoneMsg(d){
@@ -830,7 +845,7 @@ function render(){
   const ph=v==='game'?S.phase:v==='end'?(S.winner==='village'?'day':'night'):'night';document.body.dataset.phase=ph;
   $('howBtn').hidden=v==='player'||v==='how';
   if(v==='how'){$('pill').textContent='How to play';$('phaseTitle').textContent='How to play';$('storyTitle').textContent='Read this out before the first night';renderHow();window.scrollTo({top:0,behavior:'smooth'});return}
-  if(v==='player'){$('pill').textContent='Your secret role';if(location.hash.startsWith('#j-'))renderJoin(location.hash.slice(3));else renderPlayer(dec(location.hash.slice(2)));return}
+  if(v==='player'){$('pill').textContent='Your secret role';if(location.hash.startsWith('#j-')){const [g,r]=location.hash.slice(3).split('~');let rl='';try{rl=r?decodeURIComponent(r):''}catch(e){}renderJoin(g,okRelay(rl)?rl:'')}else renderPlayer(dec(location.hash.slice(2)));return}
   if(v==='setup'){xmasSel();$('pill').textContent='Setup';$('phaseTitle').textContent=S.themeKey==='sg'?'A Singapore Christmas':S.themeKey==='xmas'?'A Christmas tale':'A new tale';$('storyTitle').textContent='Gather between 3 and 20 players';renderSetup()}
   if(v==='deal'){$('pill').textContent='Dealing roles';$('phaseTitle').textContent=S.th.title;$('storyTitle').textContent='Set in '+S.place;renderDeal()}
   if(v==='game'){const t=(S.phase==='night'?'Night ':'Day ')+S.round;$('pill').textContent=t;$('phaseTitle').textContent=S.phase==='night'?'Night '+S.round:'Day '+S.round;$('storyTitle').textContent=S.th.title;
